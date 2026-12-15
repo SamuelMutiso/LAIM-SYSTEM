@@ -31,7 +31,11 @@ export const tokens = {
 
 export const API_BASE = `${(import.meta.env.VITE_API_URL || '').replace(/\/+$/, '')}/api`
 
-const api = axios.create({ baseURL: API_BASE, timeout: 30000 })
+const TIMEOUT = 100000
+
+const api = axios.create({ baseURL: API_BASE, timeout: TIMEOUT })
+
+export const wakeServer = () => axios.get(`${API_BASE}/health`, { timeout: TIMEOUT }).catch(() => null)
 
 api.interceptors.request.use((config) => {
   const t = tokens.get()
@@ -40,6 +44,7 @@ api.interceptors.request.use((config) => {
 })
 
 let refreshing = null
+const NO_REFRESH = ['/auth/login', '/auth/refresh', '/auth/logout']
 let onSignedOut = () => {}
 export const setSignedOutHandler = (fn) => (onSignedOut = fn)
 
@@ -49,19 +54,21 @@ api.interceptors.response.use(
     const original = error.config
     const status = error.response?.status
     const t = tokens.get()
-    if (status === 401 && t?.refresh_token && !original._retry && !original.url.includes('/auth/')) {
+    if (status === 401 && t?.refresh_token && !original._retry && !NO_REFRESH.some((u) => original.url.includes(u))) {
       original._retry = true
       try {
         refreshing ||= axios
-          .post(`${API_BASE}/auth/refresh`, null, { headers: { Authorization: `Bearer ${t.refresh_token}` } })
+          .post(`${API_BASE}/auth/refresh`, null, { timeout: TIMEOUT, headers: { Authorization: `Bearer ${t.refresh_token}` } })
           .then((r) => tokens.set({ ...t, access_token: r.data.access_token }))
           .finally(() => (refreshing = null))
         await refreshing
-        return api(original)
-      } catch {
+      } catch (refreshError) {
+        if (isServerProblem(refreshError)) return Promise.reject(refreshError)
         tokens.set(null)
         onSignedOut()
+        return Promise.reject(error)
       }
+      return api(original)
     } else if (status === 401 && !original.url.includes('/auth/login')) {
       tokens.set(null)
       onSignedOut()
@@ -70,7 +77,17 @@ api.interceptors.response.use(
   },
 )
 
-export const errorMessage = (e) => e?.response?.data?.message || e?.message || 'Something went wrong'
+export function isServerProblem(e) {
+  const status = e?.response?.status
+  return !status || status === 429 || status >= 500
+}
+
+export function errorMessage(e) {
+  if (e?.response) return e.response.data?.message || 'Something went wrong on the server. Please try again.'
+  if (e?.code === 'ECONNABORTED') return 'The server is taking too long to answer. Please try again.'
+  if (e?.isAxiosError) return 'Can’t reach the server. Check your internet and try again.'
+  return e?.message || 'Something went wrong'
+}
 export const errorField = (e) => e?.response?.data?.field
 
 export default api

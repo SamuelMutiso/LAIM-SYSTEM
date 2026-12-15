@@ -321,6 +321,7 @@ function Milestone({ icon: Icon, label, value }) {
 
 function MemberForm({ member, cells, onClose }) {
   const isNew = member && !member.id
+  const dobRequired = isNew || !!member?.dob
   const { register, handleSubmit, watch, reset, setError, formState } = useForm({ values: member ? { ...emptyMember, ...member } : emptyMember })
   const [serverError, setServerError] = useState(null)
   const [save, busy] = useMutation((body) => (isNew ? MembersApi.create(body) : MembersApi.update(member.id, body)), {
@@ -375,8 +376,8 @@ function MemberForm({ member, cells, onClose }) {
               <option value="F">Female</option>
             </Select>
           </Field>
-          <Field label="Date of birth" error={err('dob')}>
-            <Input type="date" {...register('dob', { required: 'Required' })} error={err('dob')} />
+          <Field label="Date of birth" error={err('dob')} hint={dobRequired ? undefined : 'Not recorded yet. Add it when you know it.'}>
+            <Input type="date" {...register('dob', { required: dobRequired && 'Required' })} error={err('dob')} />
           </Field>
           <Field label="Marital status">
             <Select {...register('marital_status')}>

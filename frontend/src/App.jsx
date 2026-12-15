@@ -3,7 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { useDispatch, useSelector } from 'react-redux'
 import { restoreSession, logout } from './app/store'
 import { setSignedOutHandler } from './api/client'
-import { Toasts } from './components/ui'
+import { Button, Toasts } from './components/ui'
 import { LogoMark } from './components/Brand'
 import AppLayout from './layouts/AppLayout'
 import Login from './pages/Login'
@@ -45,6 +45,21 @@ function Splash() {
   )
 }
 
+function Unreachable({ onRetry }) {
+  return (
+    <div className="grid min-h-screen place-items-center bg-altar-900 px-6">
+      <div className="max-w-sm rounded-3xl bg-white p-8 text-center">
+        <LogoMark className="mx-auto h-16 w-20" />
+        <h1 className="mt-4 text-xl font-bold text-ink-900">Can’t reach the server</h1>
+        <p className="mt-2 text-sm text-ink-500">You are still signed in. Check your internet, then try again.</p>
+        <Button className="mt-5 w-full" onClick={onRetry}>
+          Try again
+        </Button>
+      </div>
+    </div>
+  )
+}
+
 export default function App() {
   const dispatch = useDispatch()
   const status = useSelector((s) => s.auth.status)
@@ -54,6 +69,7 @@ export default function App() {
   }, [dispatch])
 
   if (status === 'restoring') return <Splash />
+  if (status === 'unreachable') return <Unreachable onRetry={() => dispatch(restoreSession())} />
 
   return (
     <BrowserRouter>

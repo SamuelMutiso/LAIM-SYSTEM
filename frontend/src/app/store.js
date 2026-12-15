@@ -1,6 +1,6 @@
 import { configureStore, createSlice, createAsyncThunk } from '@reduxjs/toolkit'
 import { Auth } from '../api/services'
-import { tokens, errorMessage } from '../api/client'
+import { tokens, errorMessage, isServerProblem } from '../api/client'
 
 export const login = createAsyncThunk('auth/login', async ({ email, password }, { rejectWithValue }) => {
   try {
@@ -16,7 +16,8 @@ export const restoreSession = createAsyncThunk('auth/restore', async (_, { rejec
   if (!tokens.get()) return rejectWithValue(null)
   try {
     return await Auth.me()
-  } catch {
+  } catch (e) {
+    if (isServerProblem(e)) return rejectWithValue('unreachable')
     tokens.set(null)
     return rejectWithValue(null)
   }
@@ -45,12 +46,15 @@ const authSlice = createSlice({
         s.status = 'idle'
         s.error = a.payload
       })
+      .addCase(restoreSession.pending, (s) => {
+        s.status = 'restoring'
+      })
       .addCase(restoreSession.fulfilled, (s, a) => {
         s.status = 'idle'
         s.user = a.payload
       })
-      .addCase(restoreSession.rejected, (s) => {
-        s.status = 'idle'
+      .addCase(restoreSession.rejected, (s, a) => {
+        s.status = a.payload === 'unreachable' ? 'unreachable' : 'idle'
       })
   },
 })
@@ -58,7 +62,7 @@ const authSlice = createSlice({
 let toastId = 0
 const uiSlice = createSlice({
   name: 'ui',
-  initialState: { branchFilter: '', sidebarOpen: false, toasts: [], dataVersion: 0 },
+  initialState: { branchFilter: '', sidebarOpen: false, toasts: [], dataVersion: 0, failedLoads: {} },
   reducers: {
     setBranchFilter(s, a) {
       s.branchFilter = a.payload
@@ -77,6 +81,12 @@ const uiSlice = createSlice({
     dismissToast(s, a) {
       s.toasts = s.toasts.filter((t) => t.id !== a.payload)
     },
+    loadFailed(s, a) {
+      s.failedLoads[a.payload.id] = a.payload.message
+    },
+    loadSettled(s, a) {
+      delete s.failedLoads[a.payload]
+    },
     bumpData(s) {
       s.dataVersion += 1
     },
@@ -84,7 +94,7 @@ const uiSlice = createSlice({
 })
 
 export const { logout } = authSlice.actions
-export const { setBranchFilter, setSidebar, pushToast, dismissToast, bumpData } = uiSlice.actions
+export const { setBranchFilter, setSidebar, pushToast, dismissToast, bumpData, loadFailed, loadSettled } = uiSlice.actions
 
 export const store = configureStore({
   reducer: { auth: authSlice.reducer, ui: uiSlice.reducer },

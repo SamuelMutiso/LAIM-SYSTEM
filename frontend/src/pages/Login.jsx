@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import { Navigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { ArrowRight, Eye, EyeOff, Lock, Mail } from 'lucide-react'
+import { wakeServer } from '../api/client'
 import { login } from '../app/store'
 import { LogoMark } from '../components/Brand'
 import { Button, ErrorNote } from '../components/ui'
@@ -34,6 +35,20 @@ export default function Login() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [show, setShow] = useState(false)
+  const [slow, setSlow] = useState(false)
+
+  useEffect(() => {
+    wakeServer()
+  }, [])
+
+  useEffect(() => {
+    if (status !== 'loading') {
+      setSlow(false)
+      return undefined
+    }
+    const t = setTimeout(() => setSlow(true), 4000)
+    return () => clearTimeout(t)
+  }, [status])
 
   if (user) return <Navigate to={homeFor(user)} replace />
 
@@ -122,6 +137,11 @@ export default function Login() {
                   </div>
                 </label>
                 <ErrorNote>{error}</ErrorNote>
+                {slow && (
+                  <p role="status" className="rounded-xl bg-altar-50 px-3.5 py-2.5 text-sm text-altar-800">
+                    Starting the system. The first sign-in of the day can take up to a minute.
+                  </p>
+                )}
                 <Button type="submit" size="lg" className="group w-full bg-gradient-to-r from-altar-600 to-altar-500 hover:from-altar-700 hover:to-altar-600" loading={status === 'loading'}>
                   Sign in <ArrowRight className="h-4 w-4 transition group-hover:translate-x-0.5" />
                 </Button>

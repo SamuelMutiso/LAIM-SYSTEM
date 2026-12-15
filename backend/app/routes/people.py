@@ -64,11 +64,17 @@ def _check_cell(user, cell_id):
             raise ApiError(422, "Choose a home church in your branch.", "home_church_id")
 
 
+def _check_dob(dob, required):
+    if required and not dob:
+        raise ApiError(422, "Date of birth is required — it decides the member group.", "dob")
+
+
 @api.post("/members")
 @login_required("secretary")
 def create_member(user):
     require_write(user)
     data = load(MemberIn)
+    _check_dob(data["dob"], True)
     _check_cell(user, data.get("home_church_id"))
     data["joined_on"] = data.get("joined_on") or date.today()
     data["email"] = data.get("email") or ""
@@ -85,6 +91,7 @@ def update_member(user, mid):
     m = db.get_or_404(Member, mid)
     require_write(user, m.branch_id)
     data = load(MemberIn)
+    _check_dob(data["dob"], m.dob is not None)
     _check_cell(user, data.get("home_church_id"))
     data["email"] = data.get("email") or ""
     for k, v in data.items():

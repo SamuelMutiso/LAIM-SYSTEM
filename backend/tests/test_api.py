@@ -424,3 +424,18 @@ def test_excel_exports_never_run_formulas(client):
                     assert cell.data_type != "f", (ws.title, cell.coordinate, cell.value)
         ws = wb["Home church reports"]
         assert trap in [c.value for c in ws[5]]
+
+
+def test_member_without_birth_date_can_be_edited(client):
+    sec = login(client, "sec@t")
+    body = {"first_name": "Ann", "last_name": "Sample", "gender": "F"}
+    missing = client.post("/api/members", json=body, headers=sec)
+    assert missing.status_code == 422 and missing.json["field"] == "dob"
+    m = Member(branch_id=1, first_name="Ann", last_name="Sample", gender="F")
+    db.session.add(m)
+    db.session.commit()
+    url = f"/api/members/{m.id}"
+    edited = client.put(url, json={**body, "dob": "", "phone": "0712 345 678"}, headers=sec)
+    assert edited.status_code == 200 and edited.json["phone"] == "0712345678" and edited.json["dob"] is None
+    assert client.put(url, json={**body, "dob": "1990-01-01"}, headers=sec).json["dob"] == "1990-01-01"
+    assert client.put(url, json={**body, "dob": ""}, headers=sec).status_code == 422

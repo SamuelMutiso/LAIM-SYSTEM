@@ -26,7 +26,7 @@ class MemberIn(Base):
     last_name = fields.Str(required=True, validate=validate.Length(min=1, max=80))
     title = fields.Str(load_default="")
     gender = fields.Str(required=True, validate=validate.OneOf(GENDERS))
-    dob = fields.Date(required=True, error_messages={"required": "Date of birth is required — it decides the member group."})
+    dob = fields.Date(load_default=None, allow_none=True)
     phone = fields.Str(load_default="")
     email = fields.Email(load_default="", allow_none=True)
     residence = fields.Str(load_default="")
@@ -50,7 +50,7 @@ class MemberIn(Base):
                 data[k] = data[k].strip().replace(" ", "") if k == "phone" else data[k].strip()
         if data.get("email") == "":
             data["email"] = None
-        return _blank_to_none(data, ["home_church_id", "joined_on", "salvation_date", "water_baptism_date", "dedication_date"])
+        return _blank_to_none(data, ["dob", "home_church_id", "joined_on", "salvation_date", "water_baptism_date", "dedication_date"])
 
     @validates_schema
     def check_phone(self, data, **_):

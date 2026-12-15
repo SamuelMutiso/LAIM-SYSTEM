@@ -305,10 +305,10 @@ function ReportForm({ cells, fixedCell, leaderName, doneDates = [], onDone, embe
 
   }, [cellId])
 
-  const adultsRoster = (roster || []).filter((m) => ageOf(m.dob) >= 13)
+  const adultsRoster = (roster || []).filter((m) => !m.dob || ageOf(m.dob) >= 13)
   const kidsRoster = (roster || []).filter((m) => {
     const a = ageOf(m.dob)
-    return a > 3 && a < 13
+    return a !== null && a > 3 && a < 13
   })
   const toggle = (name) =>
     setPresent((s) => {

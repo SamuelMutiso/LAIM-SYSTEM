@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
-import { errorMessage } from '../api/client'
-import { bumpData, pushToast } from './store'
+import { errorMessage, isServerProblem } from '../api/client'
+import { bumpData, loadFailed, loadSettled, pushToast } from './store'
+
+let nextLoadId = 0
 
 export function useApi(fn, deps = []) {
+  const dispatch = useDispatch()
   const version = useSelector((s) => s.ui.dataVersion)
+  const loadId = useRef(null)
+  if (loadId.current === null) loadId.current = ++nextLoadId
   const [state, setState] = useState({ data: null, loading: true, error: null })
   const fnRef = useRef(fn)
   fnRef.current = fn
@@ -17,14 +22,30 @@ export function useApi(fn, deps = []) {
     setState((s) => (sameQuery && s.data !== null ? { ...s, error: null } : { data: null, loading: true, error: null }))
     fnRef
       .current()
-      .then((data) => live && setState({ data, loading: false, error: null }))
-      .catch((e) => live && setState({ data: null, loading: false, error: errorMessage(e) }))
+      .then((data) => {
+        if (!live) return
+        setState({ data, loading: false, error: null })
+        dispatch(loadSettled(loadId.current))
+      })
+      .catch((e) => {
+        if (!live) return
+        if (isServerProblem(e)) {
+          dispatch(loadFailed({ id: loadId.current, message: errorMessage(e) }))
+          return
+        }
+        dispatch(loadSettled(loadId.current))
+        setState({ data: null, loading: false, error: errorMessage(e) })
+      })
     return () => {
       live = false
     }
 
-  }, [version, depsKey])
+  }, [version, depsKey, dispatch])
   useEffect(load, [load])
+  useEffect(() => {
+    const id = loadId.current
+    return () => dispatch(loadSettled(id))
+  }, [dispatch])
   return { ...state, reload: load }
 }
 

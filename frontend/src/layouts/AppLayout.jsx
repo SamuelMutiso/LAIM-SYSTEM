@@ -24,7 +24,7 @@ import {
 
 } from 'lucide-react'
 import { Wordmark, YoutubeIcon, FacebookIcon } from '../components/Brand'
-import { Avatar, Select } from '../components/ui'
+import { Avatar, Button, Select } from '../components/ui'
 import { bumpData, logout, setBranchFilter, setSidebar } from '../app/store'
 import ChangePassword from '../components/ChangePassword'
 import { BRANCHES, ROLES, SOCIAL, branchById } from '../lib/constants'
@@ -157,6 +157,23 @@ function SidebarContent({ user, onNavigate }) {
   )
 }
 
+function LoadProblem() {
+  const dispatch = useDispatch()
+  const message = useSelector((s) => Object.values(s.ui.failedLoads)[0])
+  if (!message) return null
+  return (
+    <div role="alert" className="mb-5 flex flex-col gap-3 rounded-2xl border border-scripture-200 bg-scripture-50 p-4 text-sm text-scripture-900 sm:flex-row sm:items-center">
+      <span className="flex-1">
+        <b className="block">Some information could not be loaded.</b>
+        {message}
+      </span>
+      <Button size="sm" variant="secondary" onClick={() => dispatch(bumpData())}>
+        Try again
+      </Button>
+    </div>
+  )
+}
+
 function useLiveRefresh() {
   const dispatch = useDispatch()
   useEffect(() => {
@@ -229,6 +246,7 @@ export default function AppLayout() {
       </header>
 
       <main className="mb-safe px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+        <LoadProblem />
         <AnimatePresence mode="wait">
           <motion.div key={location.pathname} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }}>
             <Outlet />
