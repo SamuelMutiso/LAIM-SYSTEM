@@ -91,7 +91,7 @@ def pulse(user):
 
 
 @api.get("/audit")
-@login_required("bishop")
+@login_required("bishop", "admin")
 def audit_log(user):
     rows = AuditLog.query.order_by(AuditLog.at.desc()).limit(500)
     return jsonify([{"id": a.id, "at": a.at.isoformat(), "user": a.user_name, "action": a.action, "target": a.target} for a in rows])

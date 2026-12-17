@@ -70,7 +70,7 @@ export function saveBlob(filename, blob) {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-export const homeFor = (user) => (user?.role === 'cell_leader' ? '/home-church' : user?.role === 'dept_leader' ? `/departments/${user.department_id}` : '/')
+export const homeFor = (user) => (user?.role === 'admin' ? '/accounts' : user?.role === 'cell_leader' ? '/home-church' : user?.role === 'dept_leader' ? `/departments/${user.department_id}` : '/')
 
 export const asset = (p) => `${import.meta.env.BASE_URL}${p.replace(/^\//, '')}`
 

@@ -67,6 +67,14 @@ export const Inventory = {
 
 export const Pulse = { get: () => get('/pulse').then((d) => d.version) }
 
+export const Accounts = {
+  list: () => get('/accounts'),
+  create: (body) => post('/accounts', body),
+  update: (id, body) => put(`/accounts/${id}`, body),
+  resetPassword: (id) => post(`/accounts/${id}/password`),
+  setActive: (id, active) => post(`/accounts/${id}/active`, { active }),
+}
+
 export const Audit = { list: () => get('/audit') }
 
 export const Departments = {

@@ -4,7 +4,7 @@ from decimal import Decimal
 
 from flask import current_app, jsonify, request
 
-from ..constants import DENOMINATIONS, SERVICE_DAYS, WEEKDAYS
+from ..constants import DENOMINATIONS, MONTHLY_SERVICES, SERVICE_DAYS, WEEKDAYS
 from ..extensions import db
 from ..models import FundContribution, Member, Offering, Pledge, PledgePayment, Setting, Tithe
 from ..schemas import FundGiftIn, OfferingIn, PaymentIn, PledgeIn, TitheIn, d, money, offering_out, payment_out, pledge_out, tithe_out
@@ -118,9 +118,12 @@ def create_offering(user):
         service = data["service_other"].strip()
         if not service:
             raise ApiError(422, "Type the name of the service.", "service_other")
-        service = next((s for s in SERVICE_DAYS if s.lower() == service.lower()), service)
+        service = next((s for s in (*SERVICE_DAYS, *MONTHLY_SERVICES) if s.lower() == service.lower()), service)
     if data["date"] > date.today() + timedelta(days=1):
         raise ApiError(422, "That date has not come yet. Pick today or an earlier day.", "date")
+    when, falls_on = MONTHLY_SERVICES.get(service, (None, None))
+    if when and not falls_on(data["date"]):
+        raise ApiError(422, f"{service} is on {when}. Pick another date, or choose another service.", "date")
     days = SERVICE_DAYS.get(service)
     if days and data["date"].weekday() not in days:
         when = WEEKDAYS[days[0]] if len(days) == 1 else f"{WEEKDAYS[days[0]]} to {WEEKDAYS[days[-1]]}"

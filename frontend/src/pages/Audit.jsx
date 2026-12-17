@@ -8,7 +8,7 @@ export default function Audit() {
   const { data, loading, error } = useApi(() => Api.list(), [])
   return (
     <div>
-      <PageHeader eyebrow="Church" title="Audit log" subtitle="Every record entered or changed, by whom and when. Only the Bishop can see this page." />
+      <PageHeader eyebrow="Church" title="Audit log" subtitle="Every record entered or changed, by whom and when." />
       <Card>
         {loading ? (
           <Loading />

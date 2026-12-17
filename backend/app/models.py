@@ -38,7 +38,7 @@ class User(TimestampMixin, db.Model):
     locked_until = db.Column(db.DateTime(timezone=True))
     tokens_valid_from = db.Column(db.DateTime(timezone=True))
 
-    __table_args__ = (CheckConstraint("role in ('bishop','pastor','secretary','cell_leader','dept_leader')", name="ck_user_role"),)
+    __table_args__ = (CheckConstraint("role in ('bishop','pastor','secretary','cell_leader','dept_leader','admin')", name="ck_user_role"),)
 
     def set_password(self, raw):
         self.password_hash = bcrypt.generate_password_hash(raw).decode()

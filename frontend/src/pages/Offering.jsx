@@ -10,11 +10,12 @@ import { selectBranchParam, selectCanWrite } from '../app/store'
 import { BranchTag, Button, Card, CardHeader, Chips, Empty, ErrorNote, Field, Input, Loading, Modal, PageHeader, ReadOnlyNote, Stat } from '../components/ui'
 import { PeriodPicker } from '../components/PeriodPicker'
 import { periodRange } from '../lib/period'
-import { DAYS, DENOMINATIONS, OFFERING_SERVICES, WEEKLY_PROGRAMME, branchById } from '../lib/constants'
+import { DAYS, DENOMINATIONS, branchById } from '../lib/constants'
+import { offeringServices } from '../lib/schedule'
 import { cx, downloadCSV, fmtDate, money, num, toDate, today } from '../lib/utils'
 
-const servicesOn = (date) => OFFERING_SERVICES[toDate(date).getDay()]
-const serviceTime = (service, date) => WEEKLY_PROGRAMME.find((p) => p.title === service && p.day === toDate(date).getDay())?.time
+const servicesOn = (date) => offeringServices(date).map((s) => s.title)
+const serviceTime = (service, date) => offeringServices(date).find((s) => s.title === service)?.time
 
 export default function Offering() {
   const user = useSelector((s) => s.auth.user)

@@ -19,6 +19,7 @@ import {
   ScrollText,
   ShieldCheck,
   Users,
+  UserCog,
   UserRoundCog,
   Wallet,
 
@@ -28,11 +29,16 @@ import { Avatar, Button, Select } from '../components/ui'
 import { bumpData, logout, setBranchFilter, setSidebar } from '../app/store'
 import { Pulse } from '../api/services'
 import ChangePassword from '../components/ChangePassword'
+import InstallApp from '../components/InstallApp'
 import { BRANCHES, ROLES, SOCIAL, branchById } from '../lib/constants'
 import { cx } from '../lib/utils'
 import api, { tokens } from '../api/client'
 
 const NAV = [
+  {
+    section: 'System',
+    items: [{ to: '/accounts', label: 'Accounts', icon: UserCog, roles: ['admin'] }],
+  },
   {
     section: 'Overview',
     items: [
@@ -61,10 +67,10 @@ const NAV = [
   {
     section: 'Church',
     items: [
-      { to: '/activities', label: 'Activities', icon: CalendarDays, roles: ['bishop', 'pastor', 'secretary', 'cell_leader', 'dept_leader'] },
+      { to: '/activities', label: 'Activities', icon: CalendarDays, roles: ['bishop', 'pastor', 'secretary', 'cell_leader', 'dept_leader', 'admin'] },
       { to: '/inventory', label: 'Inventory', icon: Boxes, roles: ['bishop', 'pastor', 'secretary'] },
-      { to: '/forms', label: 'Forms', icon: ClipboardList, roles: ['bishop', 'pastor', 'secretary', 'cell_leader', 'dept_leader'] },
-      { to: '/audit', label: 'Audit Log', icon: ScrollText, roles: ['bishop'] },
+      { to: '/forms', label: 'Forms', icon: ClipboardList, roles: ['bishop', 'pastor', 'secretary', 'cell_leader', 'dept_leader', 'admin'] },
+      { to: '/audit', label: 'Audit Log', icon: ScrollText, roles: ['bishop', 'admin'] },
     ],
   },
 ]
@@ -115,6 +121,7 @@ function SidebarContent({ user, onNavigate }) {
         })}
       </nav>
       <div className="pb-safe relative border-t border-white/10 p-4">
+        <InstallApp className="mb-2 w-full bg-flame-400 text-altar-900 hover:bg-flame-300" />
         <div className="mb-3 flex gap-2">
           <a href={SOCIAL.youtubeLive} target="_blank" rel="noreferrer" className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-white/5 py-2 text-xs font-semibold text-altar-100 hover:bg-white/10">
             <YoutubeIcon className="h-4 w-4 text-red-400" /> Live
@@ -128,7 +135,7 @@ function SidebarContent({ user, onNavigate }) {
           <div className="min-w-0 flex-1">
             <div className="truncate text-sm font-semibold">{user.name}</div>
             <div className="truncate text-[11px] text-altar-200">
-              {ROLES[user.role].label} · {user.role === 'bishop' ? 'All branches' : branchById(user.branch_id)?.short}
+              {ROLES[user.role].label} · {['bishop', 'admin'].includes(user.role) ? 'All branches' : branchById(user.branch_id)?.short}
             </div>
           </div>
           <button
@@ -214,7 +221,7 @@ export default function AppLayout() {
   const dispatch = useDispatch()
   const location = useLocation()
   useLiveRefresh()
-  const scopeLabel = user.role === 'bishop' ? (branchFilter ? branchById(branchFilter)?.name : 'All branches') : branchById(user.branch_id)?.name
+  const scopeLabel = user.role === 'bishop' ? (branchFilter ? branchById(branchFilter)?.name : 'All branches') : user.role === 'admin' ? 'System accounts' : branchById(user.branch_id)?.name
 
   return (
     <div className="min-h-screen lg:pl-[264px]">

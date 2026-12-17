@@ -4,15 +4,17 @@ const TOKEN_KEY = 'laim.tokens'
 const store = {
   get() {
     try {
-      return JSON.parse(sessionStorage.getItem(TOKEN_KEY) || 'null')
+      return JSON.parse(sessionStorage.getItem(TOKEN_KEY) || localStorage.getItem(TOKEN_KEY) || 'null')
     } catch {
       return null
     }
   },
-  set(v) {
+  set(v, keep) {
     try {
-      if (v) sessionStorage.setItem(TOKEN_KEY, JSON.stringify(v))
-      else sessionStorage.removeItem(TOKEN_KEY)
+      const stay = keep ?? localStorage.getItem(TOKEN_KEY) !== null
+      sessionStorage.removeItem(TOKEN_KEY)
+      localStorage.removeItem(TOKEN_KEY)
+      if (v) (stay ? localStorage : sessionStorage).setItem(TOKEN_KEY, JSON.stringify(v))
     } catch {
       return null
     }
@@ -23,9 +25,9 @@ let memoryTokens = store.get()
 
 export const tokens = {
   get: () => memoryTokens,
-  set: (v) => {
+  set: (v, keep) => {
     memoryTokens = v
-    store.set(v)
+    store.set(v, keep)
   },
 }
 

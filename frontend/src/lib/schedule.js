@@ -1,5 +1,6 @@
 import { addDays, addMonths, differenceInCalendarDays, endOfMonth, startOfMonth } from 'date-fns'
-import { MONTHLY_EVENTS } from './constants'
+import { MONTHLY_EVENTS, OFFERING_SERVICES, WEEKLY_PROGRAMME } from './constants'
+import { toDate } from './utils'
 
 export function firstWeekday(monthDate, weekday) {
   const s = startOfMonth(monthDate)
@@ -28,4 +29,14 @@ export function upcomingMonthly(from) {
 
 export function monthlyInMonth(month) {
   return MONTHLY_EVENTS.map((ev) => ({ ...ev, date: dateForRule(ev.rule, month) }))
+}
+
+export function offeringServices(value) {
+  const date = toDate(value)
+  const time = (title) => WEEKLY_PROGRAMME.find((p) => p.title === title && p.day === date.getDay())?.time
+  const weekly = OFFERING_SERVICES[date.getDay()].map((title) => ({ title, time: time(title) }))
+  const monthly = monthlyInMonth(date)
+    .filter((e) => differenceInCalendarDays(e.date, date) === 0)
+    .map((e) => ({ title: e.title, time: `${e.time} · ${e.note}` }))
+  return [...weekly, ...monthly]
 }

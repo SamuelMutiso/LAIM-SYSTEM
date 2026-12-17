@@ -14,6 +14,7 @@ export const ROLES = {
   secretary: { label: 'Branch Secretary', scope: 'Own branch · enter & edit data' },
   cell_leader: { label: 'Home Church Leader', scope: 'Own cell · Thursday reports' },
   dept_leader: { label: 'Department Leader', scope: 'Own department · members & reports' },
+  admin: { label: 'System Admin', scope: 'Accounts & security' },
 }
 
 export const GROUPS = [

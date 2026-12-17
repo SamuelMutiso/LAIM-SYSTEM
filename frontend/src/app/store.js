@@ -2,10 +2,10 @@ import { configureStore, createSlice, createAsyncThunk } from '@reduxjs/toolkit'
 import { Auth } from '../api/services'
 import { tokens, errorMessage, isServerProblem } from '../api/client'
 
-export const login = createAsyncThunk('auth/login', async ({ email, password }, { rejectWithValue }) => {
+export const login = createAsyncThunk('auth/login', async ({ email, password, keep = false }, { rejectWithValue }) => {
   try {
     const data = await Auth.login(email, password)
-    tokens.set({ access_token: data.access_token, refresh_token: data.refresh_token })
+    tokens.set({ access_token: data.access_token, refresh_token: data.refresh_token }, keep)
     return data.user
   } catch (e) {
     return rejectWithValue(errorMessage(e))

@@ -264,6 +264,10 @@ def test_offering_for_every_service(client):
     for service, days in allowed.items():
         got = [day.weekday() for day in week if client.post("/api/offerings", json={"date": day.isoformat(), "service": service, "cash_only_total": 0}, headers=h).json["message"] == "Enter the amount collected."]
         assert sorted(got) == days, service
+    month = [date(2026, 11, n) for n in range(1, 31)]
+    for service, expected in {"Youth Kesha": [30], "Leaders' Kesha": [6]}.items():
+        got = [day.day for day in month if client.post("/api/offerings", json={"date": day.isoformat(), "service": service, "cash_only_total": 0}, headers=h).json["message"] == "Enter the amount collected."]
+        assert got == expected, service
     disguised = {"date": week[0].isoformat(), "service": "Other", "service_other": "morning glory", "cash_only_total": 50}
     assert client.post("/api/offerings", json=disguised, headers=h).json["field"] == "date"
     later = {"date": (date.today() + timedelta(days=9)).isoformat(), "service": "Other", "service_other": "Crusade", "cash_only_total": 50}
@@ -469,3 +473,36 @@ def test_reports_open_on_screen(client):
     assert client.get("/api/reports/view/nothing", headers=bishop).status_code == 404
     assert client.get("/api/reports/view/members").status_code == 401
     assert client.get("/api/pulse").status_code == 401
+
+
+def test_admin_manages_accounts(client):
+    root = User(email="root@t", name="Admin", role="admin", branch_id=1)
+    root.set_password("password-123")
+    db.session.add(root)
+    db.session.commit()
+    h = login(client, "root@t")
+    for url in ("/api/members", "/api/tithes", "/api/dashboard", "/api/reports/view/tithe", "/api/cells"):
+        assert client.get(url, headers=h).status_code == 403, url
+    assert client.get("/api/audit", headers=h).status_code == 200
+    for who in ("bishop@t", "sec@t", "pastor2@t", "cell@t"):
+        assert client.get("/api/accounts", headers=login(client, who)).status_code == 403
+        assert client.post("/api/accounts", json={}, headers=login(client, who)).status_code == 403
+    old = login(client, "sec@t")
+    ids = {a["email"]: a["id"] for a in client.get("/api/accounts", headers=h).json["accounts"]}
+    assert client.post(f"/api/accounts/{ids['sec@t']}/active", json={"active": False}, headers=h).status_code == 200
+    assert client.get("/api/members", headers=old).status_code == 401
+    assert client.post("/api/auth/login", json={"email": "sec@t", "password": "password-123"}).status_code == 401
+    assert client.post(f"/api/accounts/{ids['sec@t']}/password", headers=h).status_code == 422
+    body = {"role": "secretary", "branch_id": 1, "name": "New Secretary", "email": "new.sec@laim.church"}
+    made = client.post("/api/accounts", json=body, headers=h)
+    assert made.status_code == 201
+    assert client.post("/api/accounts", json=body, headers=h).json["field"] == "email"
+    fresh = client.post("/api/auth/login", json={"email": body["email"], "password": made.json["password"]})
+    assert fresh.status_code == 200 and fresh.json["user"]["role"] == "secretary"
+    for bad, field in (({"role": "admin"}, "role"), ({"branch_id": ""}, "branch_id"), ({"role": "cell_leader", "cell_id": 2}, "cell_id"), ({"role": "dept_leader"}, "department_id"), ({"name": ""}, "name")):
+        assert client.post("/api/accounts", json={**body, "email": "x@laim.church", **bad}, headers=h).json["field"] == field
+    assert client.post(f"/api/accounts/{ids['root@t']}/active", json={"active": False}, headers=h).status_code == 403
+    back = client.post(f"/api/accounts/{ids['sec@t']}/active", json={"active": True}, headers=h).json
+    assert client.post("/api/auth/login", json={"email": "sec@t", "password": "password-123"}).status_code == 401
+    assert client.post("/api/auth/login", json={"email": "sec@t", "password": back["password"]}).status_code == 200
+    assert client.put(f"/api/accounts/{ids['sec@t']}", json={"name": "Renamed", "email": "renamed@laim.church"}, headers=h).json["account"]["name"] == "Renamed"

@@ -17,6 +17,7 @@ import Leadership from './pages/Leadership'
 import Inventory from './pages/Inventory'
 import Activities from './pages/Activities'
 import Forms from './pages/Forms'
+import Accounts from './pages/Accounts'
 import Audit from './pages/Audit'
 import Reports from './pages/Reports'
 import ReportPage from './pages/ReportPage'
@@ -97,7 +98,8 @@ export default function App() {
           <Route path="activities" element={<Activities />} />
           <Route path="inventory" element={<Guard roles={OFFICE}><Inventory /></Guard>} />
           <Route path="forms" element={<Forms />} />
-          <Route path="audit" element={<Guard roles={['bishop']}><Audit /></Guard>} />
+          <Route path="audit" element={<Guard roles={['bishop', 'admin']}><Audit /></Guard>} />
+          <Route path="accounts" element={<Guard roles={['admin']}><Accounts /></Guard>} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

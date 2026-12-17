@@ -6,8 +6,10 @@ import { ArrowRight, Eye, EyeOff, Lock, Mail } from 'lucide-react'
 import { wakeServer } from '../api/client'
 import { login } from '../app/store'
 import { LogoMark } from '../components/Brand'
+import InstallApp from '../components/InstallApp'
 import { Button, ErrorNote } from '../components/ui'
 import { BRANCHES } from '../lib/constants'
+import { isInstalled } from '../lib/install'
 import { asset, homeFor } from '../lib/utils'
 
 
@@ -36,6 +38,7 @@ export default function Login() {
   const [password, setPassword] = useState('')
   const [show, setShow] = useState(false)
   const [slow, setSlow] = useState(false)
+  const [keep, setKeep] = useState(isInstalled)
 
   useEffect(() => {
     wakeServer()
@@ -54,7 +57,7 @@ export default function Login() {
 
   const submit = (e) => {
     e.preventDefault()
-    dispatch(login({ email, password }))
+    dispatch(login({ email, password, keep }))
   }
 
   return (
@@ -136,6 +139,10 @@ export default function Login() {
                     </button>
                   </div>
                 </label>
+                <label className="flex items-center gap-2.5 py-1 text-sm text-ink-600">
+                  <input type="checkbox" className="h-4 w-4 accent-altar-600" checked={keep} onChange={(e) => setKeep(e.target.checked)} />
+                  Keep me signed in on this device
+                </label>
                 <ErrorNote>{error}</ErrorNote>
                 {slow && (
                   <p role="status" className="rounded-xl bg-altar-50 px-3.5 py-2.5 text-sm text-altar-800">
@@ -149,7 +156,10 @@ export default function Login() {
               <p className="mt-5 text-center text-xs text-ink-400">Forgot your password? Ask the church office to reset it.</p>
             </div>
           </div>
-          <p className="mt-5 text-center text-xs text-altar-200/80">Authorised church staff only</p>
+          <div className="mt-5 flex flex-col items-center gap-3">
+            <InstallApp className="bg-white/10 text-white hover:bg-white/20" />
+            <p className="text-center text-xs text-altar-200/80">Authorised church staff only</p>
+          </div>
         </motion.div>
       </section>
     </div>

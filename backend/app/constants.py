@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 BRANCHES = [
     (1, "LAIM", "LAIM Headquarters"),
     (2, "KOR", "Lord's Altar Korrompoi"),
@@ -7,7 +9,7 @@ BRANCHES = [
 ]
 HQ_BRANCH_ID = 1
 
-ROLES = ("bishop", "pastor", "secretary", "cell_leader", "dept_leader")
+ROLES = ("bishop", "pastor", "secretary", "cell_leader", "dept_leader", "admin")
 WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 SERVICE_DAYS = {
     "Main Service": (6,),
@@ -16,7 +18,11 @@ SERVICE_DAYS = {
     "Bible Study": (2,),
     "Overnight Kesha": (4,),
 }
-SERVICES = (*SERVICE_DAYS, "Other")
+MONTHLY_SERVICES = {
+    "Youth Kesha": ("the last Monday of the month", lambda day: day.weekday() == 0 and (day + timedelta(days=7)).month != day.month),
+    "Leaders' Kesha": ("the first Friday of the month", lambda day: day.weekday() == 4 and day.day <= 7),
+}
+SERVICES = (*SERVICE_DAYS, *MONTHLY_SERVICES, "Other")
 GENDERS = ("M", "F")
 MARITAL = ("Single", "Married", "Widowed", "Divorced", "Separated")
 MEMBER_STATUS = ("Active", "Inactive", "Transferred", "Deceased")

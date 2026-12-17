@@ -157,6 +157,21 @@ class LoginIn(Base):
     email = fields.Email(required=True, error_messages={"required": "Enter an email for the login.", "invalid": "Enter a valid email address."})
 
 
+class AccountEditIn(LoginIn):
+    name = fields.Str(required=True, validate=validate.Length(min=2, max=160, error="Enter the person's name."))
+
+
+class AccountIn(AccountEditIn):
+    role = fields.Str(required=True, validate=validate.OneOf(["bishop", "pastor", "secretary", "cell_leader", "dept_leader"], error="Choose the type of account."))
+    branch_id = fields.Int(load_default=None, allow_none=True)
+    cell_id = fields.Int(load_default=None, allow_none=True)
+    department_id = fields.Int(load_default=None, allow_none=True)
+
+    @pre_load
+    def clean(self, data, **_):
+        return _blank_to_none(dict(data), ["branch_id", "cell_id", "department_id"])
+
+
 class CellReportIn(Base):
     cell_id = fields.Int(load_default=None, allow_none=True)
     date = fields.Date(required=True)
