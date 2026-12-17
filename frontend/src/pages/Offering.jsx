@@ -1,17 +1,20 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSelector } from 'react-redux'
 import { useForm } from 'react-hook-form'
-import { format, isSunday, previousSunday } from 'date-fns'
-import { Banknote, ChevronDown, Coins, Download, ListOrdered, Plus, Smartphone, Trash2 } from 'lucide-react'
+import { format, subDays } from 'date-fns'
+import { Banknote, Check, ChevronDown, Coins, Download, ListOrdered, Plus, Smartphone, Trash2 } from 'lucide-react'
 import { Offerings } from '../api/services'
 import { errorField, errorMessage } from '../api/client'
 import { useApi, useMutation } from '../app/hooks'
 import { selectBranchParam, selectCanWrite } from '../app/store'
-import { BranchTag, Button, Card, CardHeader, Chips, Empty, ErrorNote, Field, Input, Loading, Modal, PageHeader, ReadOnlyNote, Select, Stat } from '../components/ui'
+import { BranchTag, Button, Card, CardHeader, Chips, Empty, ErrorNote, Field, Input, Loading, Modal, PageHeader, ReadOnlyNote, Stat } from '../components/ui'
 import { PeriodPicker } from '../components/PeriodPicker'
 import { periodRange } from '../lib/period'
-import { DENOMINATIONS, SERVICES, branchById } from '../lib/constants'
-import { cx, downloadCSV, fmtDate, money, num, today } from '../lib/utils'
+import { DAYS, DENOMINATIONS, OFFERING_SERVICES, WEEKLY_PROGRAMME, branchById } from '../lib/constants'
+import { cx, downloadCSV, fmtDate, money, num, toDate, today } from '../lib/utils'
+
+const servicesOn = (date) => OFFERING_SERVICES[toDate(date).getDay()]
+const serviceTime = (service, date) => WEEKLY_PROGRAMME.find((p) => p.title === service && p.day === toDate(date).getDay())?.time
 
 export default function Offering() {
   const user = useSelector((s) => s.auth.user)
@@ -45,7 +48,7 @@ export default function Offering() {
       <PageHeader
         eyebrow="Giving"
         title="Offering"
-        subtitle="Every service — Sunday Main Service, Morning Glory, evening services and keshas."
+        subtitle="Sunday Main Service, Morning Glory, evening services and the Friday kesha."
         actions={
           <>
             <Button variant="secondary" icon={Download} onClick={exportCsv}>
@@ -189,10 +192,11 @@ function DeleteOffering({ offering }) {
 
 function RecordOffering({ open, onClose }) {
   const t = today()
-  const lastSunday = isSunday(t) ? t : previousSunday(t)
-  const defaults = { service: 'Main Service', service_other: '', date: format(lastSunday, 'yyyy-MM-dd'), counts: Object.fromEntries(DENOMINATIONS.map((d) => [`d${d.value}`, ''])), cash_only_total: '', mpesa_total: '', bank_total: '', counted_by: '', notes: '' }
-  const { register, handleSubmit, watch, reset, setError, setValue, formState } = useForm({ defaultValues: defaults })
+  const lastServiceDay = servicesOn(t).length ? t : subDays(t, 1)
+  const defaults = { service: '', service_other: '', date: format(lastServiceDay, 'yyyy-MM-dd'), counts: Object.fromEntries(DENOMINATIONS.map((d) => [`d${d.value}`, ''])), cash_only_total: '', mpesa_total: '', bank_total: '', counted_by: '', notes: '' }
+  const { register, handleSubmit, watch, reset, setError, clearErrors, setValue, formState } = useForm({ defaultValues: defaults })
   const [mode, setMode] = useState('notes')
+  const serviceBox = useRef(null)
   const [serverError, setServerError] = useState(null)
   const [save, busy] = useMutation(Offerings.create, { success: (o) => `${o.service} offering of ${money(o.total)} recorded` })
   const v = watch()
@@ -200,7 +204,24 @@ function RecordOffering({ open, onClose }) {
   const cash = mode === 'notes' ? counted : Number(v.cash_only_total) || 0
   const total = cash + (Number(v.mpesa_total) || 0) + (Number(v.bank_total) || 0)
   const err = (k) => formState.errors[k]?.message
-  const serviceField = register('service')
+  register('service')
+  const special = v.service === 'Other'
+  const { data: sameDay } = useApi(() => (open && v.date ? Offerings.list({ from: v.date, to: v.date }) : Promise.resolve([])), [open, v.date])
+  const recorded = useMemo(() => new Set((sameDay || []).map((o) => o.service)), [sameDay])
+  const scheduled = v.date ? servicesOn(v.date) : []
+  const left = scheduled.filter((s) => !recorded.has(s))
+  const only = sameDay && left.length === 1 ? left[0] : ''
+
+  useEffect(() => {
+    if (special || !sameDay) return
+    if (v.service && !left.includes(v.service)) setValue('service', only)
+    else if (!v.service && only) setValue('service', only)
+  }, [special, sameDay, v.service, v.date, only, setValue])
+
+  const choose = (service) => {
+    setValue('service', service)
+    clearErrors(['service', 'date', 'service_other'])
+  }
 
   const close = () => {
     reset(defaults)
@@ -211,6 +232,11 @@ function RecordOffering({ open, onClose }) {
 
   const onSubmit = async (body) => {
     setServerError(null)
+    if (!body.service) {
+      setError('service', { message: 'Choose the service' })
+      serviceBox.current?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      return
+    }
     const counts = mode === 'notes' ? Object.fromEntries(Object.entries(body.counts).map(([k, n]) => [k.slice(1), Number(n) || 0])) : {}
     const { error } = await save({ ...body, counts, cash_only_total: mode === 'total' ? body.cash_only_total : '' })
     if (error) {
@@ -227,7 +253,7 @@ function RecordOffering({ open, onClose }) {
       open={open}
       onClose={close}
       title="Record offering"
-      subtitle="Choose the service, then enter what was collected. Totals add up automatically."
+      subtitle="Pick the date, choose the service, then enter what was collected."
       width="max-w-2xl"
       footer={
         <>
@@ -245,27 +271,54 @@ function RecordOffering({ open, onClose }) {
       }
     >
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Service" error={err('service')}>
-            <Select
-              {...serviceField}
-              onChange={(e) => {
-                serviceField.onChange(e)
-                setValue('date', format(e.target.value === 'Main Service' ? lastSunday : t, 'yyyy-MM-dd'))
-              }}
-            >
-              {SERVICES.map((s) => (
-                <option key={s}>{s}</option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Date" error={err('date')}>
-            <Input type="date" {...register('date', { required: 'Required' })} error={err('date')} />
-          </Field>
-          {v.service === 'Other' && (
-            <Field label="Name of the service" error={err('service_other')} className="sm:col-span-2">
-              <Input placeholder="e.g. Crusade, Fundraiser, Easter service" {...register('service_other')} error={err('service_other')} />
-            </Field>
+        <Field label="Date" error={err('date')} hint={v.date ? fmtDate(v.date, 'EEEE d MMMM yyyy') : undefined}>
+          <Input type="date" max={format(t, 'yyyy-MM-dd')} {...register('date', { required: 'Pick the date', onChange: () => (special ? clearErrors('date') : choose('')) })} error={err('date')} />
+        </Field>
+        <div ref={serviceBox}>
+          <div className="label">Service</div>
+          {special ? (
+            <div className="space-y-2">
+              <Input aria-label="Name of the special service" placeholder="e.g. Christmas service, Crusade, Fundraiser" maxLength={40} {...register('service_other')} error={err('service_other')} />
+              {err('service_other') && <p className="text-xs font-medium text-scripture-600">{err('service_other')}</p>}
+              <button type="button" onClick={() => choose('')} className="py-1 text-sm font-semibold text-altar-700 hover:underline">
+                Back to the usual services
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {scheduled.length > 0 ? (
+                <div role="radiogroup" aria-label="Service" className={cx('grid gap-2', scheduled.length > 1 && 'sm:grid-cols-2')}>
+                  {scheduled.map((s) => {
+                    const done = recorded.has(s)
+                    const on = v.service === s
+                    return (
+                      <button
+                        key={s}
+                        type="button"
+                        role="radio"
+                        aria-checked={on}
+                        disabled={done}
+                        onClick={() => choose(s)}
+                        className={cx('flex items-center gap-3 rounded-xl border px-4 py-3 text-left transition disabled:cursor-not-allowed', on ? 'border-altar-600 bg-altar-50 ring-1 ring-altar-600' : 'border-ink-200 bg-white hover:border-ink-300', done && 'bg-ink-50 opacity-70')}
+                      >
+                        <span className={cx('grid h-5 w-5 shrink-0 place-items-center rounded-full border', on ? 'border-altar-600 bg-altar-600 text-white' : 'border-ink-300')}>{on && <Check className="h-3 w-3" />}</span>
+                        <span className="min-w-0">
+                          <span className="block font-semibold text-ink-900">{s}</span>
+                          <span className="block text-xs text-ink-500">{done ? 'Already recorded' : serviceTime(s, v.date)}</span>
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+              ) : (
+                <p className="rounded-xl bg-ink-50 px-4 py-3 text-sm text-ink-600">{v.date ? `There is no offering service on ${DAYS[toDate(v.date).getDay()]}. Pick another date.` : 'Pick the date first.'}</p>
+              )}
+              {v.date && toDate(v.date).getDay() === 4 && <p className="text-xs text-ink-500">Home church offerings come in with each leader’s Thursday report, so you don’t enter them here.</p>}
+              {err('service') && <p className="text-xs font-medium text-scripture-600">{err('service')}</p>}
+              <button type="button" onClick={() => choose('Other')} className="py-1 text-sm font-semibold text-altar-700 hover:underline">
+                Special service that isn’t listed?
+              </button>
+            </div>
           )}
         </div>
         <div>

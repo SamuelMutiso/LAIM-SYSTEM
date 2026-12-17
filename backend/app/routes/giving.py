@@ -1,10 +1,10 @@
 from collections import defaultdict
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 from flask import current_app, jsonify, request
 
-from ..constants import DENOMINATIONS
+from ..constants import DENOMINATIONS, SERVICE_DAYS, WEEKDAYS
 from ..extensions import db
 from ..models import FundContribution, Member, Offering, Pledge, PledgePayment, Setting, Tithe
 from ..schemas import FundGiftIn, OfferingIn, PaymentIn, PledgeIn, TitheIn, d, money, offering_out, payment_out, pledge_out, tithe_out
@@ -118,8 +118,13 @@ def create_offering(user):
         service = data["service_other"].strip()
         if not service:
             raise ApiError(422, "Type the name of the service.", "service_other")
-    if service == "Main Service" and data["date"].weekday() != 6:
-        raise ApiError(422, "The Main Service is on Sunday — pick a Sunday, or choose another service.", "date")
+        service = next((s for s in SERVICE_DAYS if s.lower() == service.lower()), service)
+    if data["date"] > date.today() + timedelta(days=1):
+        raise ApiError(422, "That date has not come yet. Pick today or an earlier day.", "date")
+    days = SERVICE_DAYS.get(service)
+    if days and data["date"].weekday() not in days:
+        when = WEEKDAYS[days[0]] if len(days) == 1 else f"{WEEKDAYS[days[0]]} to {WEEKDAYS[days[-1]]}"
+        raise ApiError(422, f"{service} is on {when}. Pick another date, or choose another service.", "date")
     if Offering.query.filter_by(branch_id=user.branch_id, date=data["date"], service=service).first():
         raise ApiError(409, f"Offering for {service} on that day has already been recorded for this branch.", "date")
     counts = {str(v): max(0, int(data["counts"].get(str(v), 0))) for v in DENOMINATIONS}

@@ -259,6 +259,15 @@ def test_offering_for_every_service(client):
     assert client.post("/api/offerings", json={"date": tuesday.isoformat(), "service": "Other", "cash_only_total": 600}, headers=h).json["field"] == "service_other"
     assert client.post("/api/offerings", json={"date": tuesday.isoformat(), "service": "Other", "service_other": "Fundraiser", "cash_only_total": 900}, headers=h).json["service"] == "Fundraiser"
     assert client.post("/api/offerings", json={"date": tuesday.isoformat(), "service": "Youth Service"}, headers=h).status_code == 422
+    allowed = {"Main Service": [6], "Morning Glory": [0, 1, 2, 3, 4], "Evening Prayer Service": [1], "Bible Study": [2], "Overnight Kesha": [4]}
+    week = [last_sunday() - timedelta(days=14 + n) for n in range(7)]
+    for service, days in allowed.items():
+        got = [day.weekday() for day in week if client.post("/api/offerings", json={"date": day.isoformat(), "service": service, "cash_only_total": 0}, headers=h).json["message"] == "Enter the amount collected."]
+        assert sorted(got) == days, service
+    disguised = {"date": week[0].isoformat(), "service": "Other", "service_other": "morning glory", "cash_only_total": 50}
+    assert client.post("/api/offerings", json=disguised, headers=h).json["field"] == "date"
+    later = {"date": (date.today() + timedelta(days=9)).isoformat(), "service": "Other", "service_other": "Crusade", "cash_only_total": 50}
+    assert client.post("/api/offerings", json=later, headers=h).json["field"] == "date"
     report = client.get("/api/reports/offering", headers=h).json
     assert report["services"] == 3 and report["total"] == 4250
     assert {s["service"] for s in report["by_service"]} == {"Evening Prayer Service", "Morning Glory", "Fundraiser"}

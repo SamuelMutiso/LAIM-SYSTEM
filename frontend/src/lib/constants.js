@@ -63,7 +63,15 @@ export const INVENTORY_CATEGORIES = [
 
 export const CONDITIONS = ['Excellent', 'Good', 'Fair', 'Needs repair', 'Missing']
 
-export const SERVICES = ['Main Service', 'Morning Glory', 'Youth Service', 'Evening Prayer Service', 'Bible Study', 'Overnight Kesha', 'Youth Kesha', "Leaders' Kesha", 'Other']
+export const OFFERING_SERVICES = [
+  ['Main Service'],
+  ['Morning Glory'],
+  ['Morning Glory', 'Evening Prayer Service'],
+  ['Morning Glory', 'Bible Study'],
+  ['Morning Glory'],
+  ['Morning Glory', 'Overnight Kesha'],
+  [],
+]
 
 export const PLEDGE_PROJECTS = ['Main Church Building']
 

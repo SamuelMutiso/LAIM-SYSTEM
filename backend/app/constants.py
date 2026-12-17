@@ -8,17 +8,15 @@ BRANCHES = [
 HQ_BRANCH_ID = 1
 
 ROLES = ("bishop", "pastor", "secretary", "cell_leader", "dept_leader")
-SERVICES = (
-    "Main Service",
-    "Morning Glory",
-    "Youth Service",
-    "Evening Prayer Service",
-    "Bible Study",
-    "Overnight Kesha",
-    "Youth Kesha",
-    "Leaders' Kesha",
-    "Other",
-)
+WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+SERVICE_DAYS = {
+    "Main Service": (6,),
+    "Morning Glory": (0, 1, 2, 3, 4),
+    "Evening Prayer Service": (1,),
+    "Bible Study": (2,),
+    "Overnight Kesha": (4,),
+}
+SERVICES = (*SERVICE_DAYS, "Other")
 GENDERS = ("M", "F")
 MARITAL = ("Single", "Married", "Widowed", "Divorced", "Separated")
 MEMBER_STATUS = ("Active", "Inactive", "Transferred", "Deceased")
