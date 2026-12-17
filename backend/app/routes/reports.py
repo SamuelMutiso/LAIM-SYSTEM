@@ -1,7 +1,7 @@
 import io
 from datetime import date
 
-from flask import request, send_file
+from flask import jsonify, request, send_file
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
@@ -41,13 +41,23 @@ def neutralise_formulas(ws):
                 cell.data_type = "s"
 
 
+def _date_arg(name):
+    value = request.args.get(name)
+    if not value:
+        return None
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        raise ApiError(422, "Choose a valid date.", name) from None
+
+
 def _dated(q, model, column="date"):
     col = getattr(model, column)
-    a = request.args
-    if a.get("from"):
-        q = q.filter(col >= a["from"])
-    if a.get("to"):
-        q = q.filter(col <= a["to"])
+    start, end = _date_arg("from"), _date_arg("to")
+    if start:
+        q = q.filter(col >= start)
+    if end:
+        q = q.filter(col <= end)
     return q
 
 
@@ -262,6 +272,22 @@ def _send(wb, filename):
     wb.save(buf)
     buf.seek(0)
     return send_file(buf, as_attachment=True, download_name=filename, mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+
+def _cell(v):
+    return v.isoformat() if isinstance(v, date) else v
+
+
+@api.get("/reports/view/<kind>")
+@login_required(*OFFICE)
+def view_report(user, kind):
+    fn = REPORTS.get(kind)
+    if not fn:
+        raise ApiError(404, "Unknown report.")
+    title, headers, rows, money_cols, has_total = fn(user)
+    rows = [[_cell(v) for v in r] for r in rows]
+    total = rows.pop() if has_total and rows else None
+    return jsonify(title=title, headers=headers, rows=rows, total=total, money=[c - 1 for c in money_cols], branch=_branch_label(user))
 
 
 @api.get("/reports/download/<kind>.xlsx")

@@ -19,6 +19,7 @@ import Activities from './pages/Activities'
 import Forms from './pages/Forms'
 import Audit from './pages/Audit'
 import Reports from './pages/Reports'
+import ReportPage from './pages/ReportPage'
 import Departments, { DepartmentPage } from './pages/Departments'
 import { homeFor } from './lib/utils'
 
@@ -88,6 +89,7 @@ export default function App() {
           <Route path="departments" element={<Guard roles={OFFICE}><Departments /></Guard>} />
           <Route path="departments/:id" element={<Guard roles={[...OFFICE, 'dept_leader']}><DepartmentPage /></Guard>} />
           <Route path="reports" element={<Guard roles={OFFICE}><Reports /></Guard>} />
+          <Route path="reports/:kind" element={<Guard roles={OFFICE}><ReportPage /></Guard>} />
           <Route path="leadership" element={<Guard roles={OFFICE}><Leadership /></Guard>} />
           <Route path="tithe" element={<Guard roles={OFFICE}><Tithe /></Guard>} />
           <Route path="offering" element={<Guard roles={OFFICE}><Offering /></Guard>} />

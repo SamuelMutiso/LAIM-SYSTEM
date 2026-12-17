@@ -3,7 +3,7 @@ from decimal import Decimal
 
 from flask import jsonify, request
 
-from ..extensions import db
+from ..extensions import db, limiter
 from ..models import AuditLog, Branch, CellReport, FundContribution, HomeChurch, InventoryItem, Member, Offering, Pledge, StockTake, Tithe
 from ..schemas import InventoryIn, StockTakeIn, d, inventory_out, money
 from ..security import ApiError, apply_scope, audit, login_required, require_write, scope_branch
@@ -81,6 +81,13 @@ def stock_take(user, iid):
     audit(user, "Stock-take", f"{it.name}: counted {data['counted']} of {it.quantity}")
     db.session.commit()
     return jsonify(inventory_out(it))
+
+
+@api.get("/pulse")
+@limiter.exempt
+@login_required()
+def pulse(user):
+    return jsonify(version=db.session.query(db.func.max(AuditLog.id)).scalar() or 0)
 
 
 @api.get("/audit")

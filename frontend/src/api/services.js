@@ -65,6 +65,8 @@ export const Inventory = {
   history: (id) => get(`/inventory/${id}/history`),
 }
 
+export const Pulse = { get: () => get('/pulse').then((d) => d.version) }
+
 export const Audit = { list: () => get('/audit') }
 
 export const Departments = {
@@ -82,5 +84,6 @@ export const Departments = {
 }
 
 export const Reports = {
+  view: (kind, params) => get(`/reports/view/${kind}`, params),
   download: (kind, params) => api.get(`/reports/download/${kind}.xlsx`, { params, responseType: 'blob' }).then((r) => r.data),
 }

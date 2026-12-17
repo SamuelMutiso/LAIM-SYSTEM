@@ -26,7 +26,7 @@ export default function ChangePassword({ open, onClose }) {
     if (data?.access_token) tokens.set({ access_token: data.access_token, refresh_token: data.refresh_token })
     if (error) {
       const f = errorField(error)
-      if (f) setError(f, { message: errorMessage(error) })
+      if (f) setError(f, { message: errorMessage(error) }, { shouldFocus: true })
       else setServerError(errorMessage(error))
       return
     }

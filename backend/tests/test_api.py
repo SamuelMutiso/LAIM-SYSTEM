@@ -6,6 +6,7 @@ from app import create_app
 from app.config import TestConfig
 from app.extensions import db
 from app.models import Branch, HomeChurch, Member, User
+from app.routes.reports import REPORTS
 
 
 @pytest.fixture()
@@ -439,3 +440,23 @@ def test_member_without_birth_date_can_be_edited(client):
     assert edited.status_code == 200 and edited.json["phone"] == "0712345678" and edited.json["dob"] is None
     assert client.put(url, json={**body, "dob": "1990-01-01"}, headers=sec).json["dob"] == "1990-01-01"
     assert client.put(url, json={**body, "dob": ""}, headers=sec).status_code == 422
+
+
+def test_reports_open_on_screen(client):
+    sec, bishop = login(client, "sec@t"), login(client, "bishop@t")
+    for kind in REPORTS:
+        r = client.get(f"/api/reports/view/{kind}", headers=bishop)
+        assert r.status_code == 200, kind
+        assert all(len(row) == len(r.json["headers"]) for row in r.json["rows"])
+    m = Member(branch_id=1, first_name="Ann", last_name="Sample", gender="F")
+    db.session.add(m)
+    db.session.commit()
+    before = client.get("/api/pulse", headers=bishop).json["version"]
+    client.post("/api/tithes", json={"member_id": m.id, "date": "2026-09-06", "amount": 500, "method": "cash"}, headers=sec)
+    assert client.get("/api/pulse", headers=bishop).json["version"] > before
+    tithe = client.get("/api/reports/view/tithe?from=2026-09-01&to=2026-09-30", headers=bishop).json
+    assert tithe["rows"][-1][:2] == ["2026-09-06", "Ann Sample"] and tithe["total"][-1] >= 500
+    assert client.get("/api/reports/view/tithe?from=abc", headers=bishop).status_code == 422
+    assert client.get("/api/reports/view/nothing", headers=bishop).status_code == 404
+    assert client.get("/api/reports/view/members").status_code == 401
+    assert client.get("/api/pulse").status_code == 401

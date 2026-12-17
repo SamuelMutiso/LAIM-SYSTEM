@@ -215,7 +215,7 @@ function RecordOffering({ open, onClose }) {
     const { error } = await save({ ...body, counts, cash_only_total: mode === 'total' ? body.cash_only_total : '' })
     if (error) {
       const f = errorField(error)
-      if (f) setError(f, { message: errorMessage(error) })
+      if (f) setError(f, { message: errorMessage(error) }, { shouldFocus: true })
       else setServerError(errorMessage(error))
       return
     }

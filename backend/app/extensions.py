@@ -28,4 +28,4 @@ def login_key():
     return f"{get_remote_address()}|{str(body.get('email', '')).strip().lower()}"
 
 
-limiter = Limiter(key_func=person_or_address, default_limits=["300 per minute"])
+limiter = Limiter(key_func=person_or_address, default_limits=["600 per minute"])

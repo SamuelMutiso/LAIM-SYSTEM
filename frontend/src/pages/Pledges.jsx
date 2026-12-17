@@ -293,7 +293,7 @@ function useServerForm(defaults, mutate, successMsg, onDone) {
     const { error } = await save(body)
     if (error) {
       const f = errorField(error)
-      if (f) form.setError(f, { message: errorMessage(error) })
+      if (f) form.setError(f, { message: errorMessage(error) }, { shouldFocus: true })
       else setServerError(errorMessage(error))
       return
     }

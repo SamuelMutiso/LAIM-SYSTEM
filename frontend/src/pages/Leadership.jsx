@@ -222,7 +222,7 @@ function AssignRole({ open, onClose }) {
     const { error } = await save(body)
     if (error) {
       const f = errorField(error)
-      if (f) setError(f, { message: errorMessage(error) })
+      if (f) setError(f, { message: errorMessage(error) }, { shouldFocus: true })
       else setServerError(errorMessage(error))
       return
     }

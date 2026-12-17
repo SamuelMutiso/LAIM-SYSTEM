@@ -26,6 +26,7 @@ import {
 import { Wordmark, YoutubeIcon, FacebookIcon } from '../components/Brand'
 import { Avatar, Button, Select } from '../components/ui'
 import { bumpData, logout, setBranchFilter, setSidebar } from '../app/store'
+import { Pulse } from '../api/services'
 import ChangePassword from '../components/ChangePassword'
 import { BRANCHES, ROLES, SOCIAL, branchById } from '../lib/constants'
 import { cx } from '../lib/utils'
@@ -177,8 +178,25 @@ function LoadProblem() {
 function useLiveRefresh() {
   const dispatch = useDispatch()
   useEffect(() => {
-    const refresh = () => document.visibilityState === 'visible' && dispatch(bumpData())
-    const timer = setInterval(refresh, 60000)
+    let version = null
+    let checking = false
+    const visible = () => document.visibilityState === 'visible'
+    const refresh = () => visible() && dispatch(bumpData())
+    const check = async () => {
+      if (!visible() || checking) return
+      checking = true
+      try {
+        const latest = await Pulse.get()
+        if (version !== null && latest !== version) dispatch(bumpData())
+        version = latest
+      } catch {
+        return
+      } finally {
+        checking = false
+      }
+    }
+    check()
+    const timer = setInterval(check, 8000)
     document.addEventListener('visibilitychange', refresh)
     window.addEventListener('online', refresh)
     return () => {
