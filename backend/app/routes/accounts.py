@@ -5,7 +5,7 @@ from flask import jsonify, request
 from ..constants import HQ_BRANCH_ID
 from ..extensions import db
 from ..models import Branch, Department, HomeChurch, User, utcnow
-from ..schemas import AccountEditIn, AccountIn
+from ..schemas import AccountIn
 from ..security import ApiError, audit, login_required
 from . import api
 from .auth import _aware
@@ -48,8 +48,8 @@ def _free_email(raw, keep_id=None):
     return email
 
 
-def _new_password(u):
-    password = "".join(secrets.choice(PASSWORD_LETTERS) for _ in range(12))
+def _new_password(u, chosen=""):
+    password = chosen or "".join(secrets.choice(PASSWORD_LETTERS) for _ in range(12))
     u.set_password(password)
     u.failed_logins = 0
     u.locked_until = None
@@ -68,15 +68,19 @@ def list_accounts(user):
     )
 
 
-@api.post("/accounts")
-@login_required("admin")
-def create_account(user):
-    data = load(AccountIn)
+def _chosen_password(data):
+    chosen = data.get("password", "")
+    if chosen and len(chosen) < 10:
+        raise ApiError(422, "Use at least 10 characters, or leave it empty.", "password")
+    return chosen
+
+
+def _place(u, data):
     role = data["role"]
     branch_id = HQ_BRANCH_ID if role == "bishop" else data["branch_id"]
     if not branch_id or not db.session.get(Branch, branch_id):
         raise ApiError(422, "Choose the branch.", "branch_id")
-    u = User(email=_free_email(data["email"]), name=data["name"].strip(), role=role, branch_id=branch_id)
+    u.role, u.branch_id, u.cell_id, u.department_id = role, branch_id, None, None
     if role == "cell_leader":
         cell = db.session.get(HomeChurch, data["cell_id"] or 0)
         if not cell or cell.branch_id != branch_id:
@@ -87,7 +91,15 @@ def create_account(user):
         if not dep or dep.branch_id != branch_id:
             raise ApiError(422, "Choose the department.", "department_id")
         u.department_id = dep.id
-    password = _new_password(u)
+
+
+@api.post("/accounts")
+@login_required("admin")
+def create_account(user):
+    data = load(AccountIn)
+    u = User(email=_free_email(data["email"]), name=data["name"].strip())
+    _place(u, data)
+    password = _new_password(u, _chosen_password(data))
     db.session.add(u)
     audit(user, "Created account", f"{u.name} · {u.email}")
     db.session.commit()
@@ -98,11 +110,14 @@ def create_account(user):
 @login_required("admin")
 def edit_account(user, uid):
     u = _target(uid)
-    data = load(AccountEditIn)
-    before = u.email
+    data = load(AccountIn)
+    before = (u.email, u.role, u.branch_id, u.cell_id, u.department_id)
     u.email = _free_email(data["email"], u.id)
     u.name = data["name"].strip()
-    audit(user, "Edited account", f"{u.name} · {before}" + (f" → {u.email}" if u.email != before else ""))
+    _place(u, data)
+    if (u.role, u.branch_id, u.cell_id, u.department_id) != before[1:]:
+        u.sign_out_everywhere()
+    audit(user, "Edited account", f"{u.name} · {before[0]}" + (f" → {u.email}" if u.email != before[0] else ""))
     db.session.commit()
     return jsonify(account=_one(u))
 
@@ -113,7 +128,7 @@ def reset_account_password(user, uid):
     u = _target(uid)
     if not u.active:
         raise ApiError(422, "This account is closed. Reopen it first.")
-    password = _new_password(u)
+    password = _new_password(u, _chosen_password(request.get_json(silent=True) or {}))
     audit(user, "Reset password", f"{u.name} · {u.email}")
     db.session.commit()
     return jsonify(account=_one(u), password=password)
@@ -135,3 +150,13 @@ def open_or_close_account(user, uid):
     audit(user, "Reopened account" if active else "Closed account", f"{u.name} · {u.email}")
     db.session.commit()
     return jsonify(account=_one(u), password=password)
+
+
+@api.post("/accounts/<int:uid>/sign-out")
+@login_required("admin")
+def sign_out_account(user, uid):
+    u = _target(uid)
+    u.sign_out_everywhere()
+    audit(user, "Signed out everywhere", f"{u.name} · {u.email}")
+    db.session.commit()
+    return jsonify(account=_one(u))

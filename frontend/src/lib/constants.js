@@ -15,6 +15,7 @@ export const ROLES = {
   cell_leader: { label: 'Home Church Leader', scope: 'Own cell · Thursday reports' },
   dept_leader: { label: 'Department Leader', scope: 'Own department · members & reports' },
   admin: { label: 'System Admin', scope: 'Accounts & security' },
+  instruments: { label: 'Instruments Keeper', scope: 'Own branch · instruments & equipment' },
 }
 
 export const GROUPS = [
@@ -55,12 +56,17 @@ export const INVENTORY_CATEGORIES = [
   'Microphones',
   'Speakers',
   'Mixers',
-  'Amplifiers',
+  'Amplifiers & Combos',
   'Stands',
   'Cables & Accessories',
   'Media & Projection',
+  'Lighting',
+  'Generators & Power',
+  'Tents & Outdoor',
   'Furniture',
 ]
+
+export const INVENTORY_USES = ['Church', 'Crusade']
 
 export const CONDITIONS = ['Excellent', 'Good', 'Fair', 'Needs repair', 'Missing']
 

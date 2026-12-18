@@ -67,9 +67,9 @@ const NAV = [
   {
     section: 'Church',
     items: [
-      { to: '/activities', label: 'Activities', icon: CalendarDays, roles: ['bishop', 'pastor', 'secretary', 'cell_leader', 'dept_leader', 'admin'] },
-      { to: '/inventory', label: 'Inventory', icon: Boxes, roles: ['bishop', 'pastor', 'secretary'] },
-      { to: '/forms', label: 'Forms', icon: ClipboardList, roles: ['bishop', 'pastor', 'secretary', 'cell_leader', 'dept_leader', 'admin'] },
+      { to: '/activities', label: 'Activities', icon: CalendarDays, roles: ['bishop', 'pastor', 'secretary', 'cell_leader', 'dept_leader', 'admin', 'instruments'] },
+      { to: '/inventory', label: 'Inventory', icon: Boxes, roles: ['bishop', 'pastor', 'secretary', 'instruments'] },
+      { to: '/forms', label: 'Forms', icon: ClipboardList, roles: ['bishop', 'pastor', 'secretary', 'cell_leader', 'dept_leader', 'admin', 'instruments'] },
       { to: '/audit', label: 'Audit Log', icon: ScrollText, roles: ['bishop', 'admin'] },
     ],
   },

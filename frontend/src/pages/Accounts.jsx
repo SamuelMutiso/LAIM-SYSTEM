@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useForm } from 'react-hook-form'
-import { Check, Copy, KeyRound, Pencil, Plus, UserCheck, UserCog, UserX } from 'lucide-react'
+import { Check, Copy, KeyRound, LogOut, Pencil, Plus, UserCheck, UserCog, UserX } from 'lucide-react'
 import { Accounts as Api } from '../api/services'
 import { errorField, errorMessage } from '../api/client'
 import { useApi, useMutation } from '../app/hooks'
@@ -8,7 +8,7 @@ import { Avatar, Badge, Button, Card, Empty, ErrorNote, Field, Input, Loading, M
 import { BRANCHES, ROLES, branchById } from '../lib/constants'
 import { cx, fmtDate } from '../lib/utils'
 
-const TYPES = ['secretary', 'pastor', 'cell_leader', 'dept_leader', 'bishop']
+const TYPES = ['secretary', 'pastor', 'cell_leader', 'dept_leader', 'instruments', 'bishop']
 
 export default function Accounts() {
   const { data, loading, error } = useApi(() => Api.list(), [])
@@ -72,7 +72,12 @@ export default function Accounts() {
                     </Button>
                     {a.active && (
                       <Button size="sm" variant="secondary" icon={KeyRound} onClick={() => setAsking({ kind: 'password', account: a })}>
-                        New password
+                        Change password
+                      </Button>
+                    )}
+                    {a.active && a.last_login_at && (
+                      <Button size="sm" variant="secondary" icon={LogOut} onClick={() => setAsking({ kind: 'signout', account: a })}>
+                        Sign out everywhere
                       </Button>
                     )}
                     <Button size="sm" variant={a.active ? 'danger' : 'secondary'} icon={a.active ? UserX : UserCheck} onClick={() => setAsking({ kind: a.active ? 'close' : 'open', account: a })}>
@@ -86,7 +91,7 @@ export default function Accounts() {
         )}
       </Card>
       {adding && <AddAccount data={data} onClose={() => setAdding(false)} onIssued={setIssued} />}
-      {editing && <EditAccount account={editing} onClose={() => setEditing(null)} />}
+      {editing && <AddAccount data={data} account={editing} onClose={() => setEditing(null)} onIssued={setIssued} />}
       {asking && <Confirm {...asking} onClose={() => setAsking(null)} onIssued={setIssued} />}
       {issued && <Issued {...issued} onClose={() => setIssued(null)} />}
     </div>
@@ -104,10 +109,15 @@ function useSave(save, { setError, setServerError, onDone }) {
   }
 }
 
-function AddAccount({ data, onClose, onIssued }) {
-  const { register, handleSubmit, watch, setError, formState } = useForm({ defaultValues: { role: 'secretary', branch_id: '', cell_id: '', department_id: '', name: '', email: '' } })
+function AddAccount({ data, account, onClose, onIssued }) {
+  const editing = !!account
+  const { register, handleSubmit, watch, setError, formState } = useForm({
+    defaultValues: editing
+      ? { role: account.role, branch_id: String(account.branch_id), cell_id: account.cell_id ? String(account.cell_id) : '', department_id: account.department_id ? String(account.department_id) : '', name: account.name, email: account.email, password: '' }
+      : { role: 'secretary', branch_id: '', cell_id: '', department_id: '', name: '', email: '', password: '' },
+  })
   const [serverError, setServerError] = useState(null)
-  const [save, busy] = useMutation(Api.create)
+  const [save, busy] = useMutation((body) => (editing ? Api.update(account.id, body) : Api.create(body)), { success: editing ? 'Account updated' : undefined })
   const err = (k) => formState.errors[k]?.message
   const role = watch('role')
   const branch = Number(watch('branch_id'))
@@ -116,15 +126,15 @@ function AddAccount({ data, onClose, onIssued }) {
     setServerError,
     onDone: (d) => {
       onClose()
-      onIssued(d)
+      if (d.password) onIssued(d)
     },
   })
   return (
     <Modal
       open
       onClose={onClose}
-      title="Add account"
-      subtitle="The system makes a password for you to pass on."
+      title={editing ? 'Edit account' : 'Add account'}
+      subtitle={editing ? 'Changing the type or branch signs them out, so they start fresh.' : 'Type a password, or leave it empty and the system makes one.'}
       width="max-w-lg"
       footer={
         <>
@@ -132,7 +142,7 @@ function AddAccount({ data, onClose, onIssued }) {
             Cancel
           </Button>
           <Button onClick={handleSubmit(submit)} loading={busy}>
-            Create account
+            {editing ? 'Save' : 'Create account'}
           </Button>
         </>
       }
@@ -189,43 +199,11 @@ function AddAccount({ data, onClose, onIssued }) {
         <Field label="Login email" error={err('email')} hint="It is only used to sign in.">
           <Input type="email" autoComplete="off" {...register('email', { required: 'Enter an email' })} error={err('email')} />
         </Field>
-        <ErrorNote>{serverError}</ErrorNote>
-      </form>
-    </Modal>
-  )
-}
-
-function EditAccount({ account, onClose }) {
-  const { register, handleSubmit, setError, formState } = useForm({ defaultValues: { name: account.name, email: account.email } })
-  const [serverError, setServerError] = useState(null)
-  const [save, busy] = useMutation((body) => Api.update(account.id, body), { success: 'Account updated' })
-  const err = (k) => formState.errors[k]?.message
-  const submit = useSave(save, { setError, setServerError, onDone: onClose })
-  return (
-    <Modal
-      open
-      onClose={onClose}
-      title="Edit account"
-      subtitle={ROLES[account.role].label}
-      width="max-w-md"
-      footer={
-        <>
-          <Button variant="secondary" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button onClick={handleSubmit(submit)} loading={busy}>
-            Save
-          </Button>
-        </>
-      }
-    >
-      <form onSubmit={handleSubmit(submit)} className="space-y-4">
-        <Field label="Person’s name" error={err('name')}>
-          <Input autoComplete="off" {...register('name', { required: 'Enter the person’s name' })} error={err('name')} />
-        </Field>
-        <Field label="Login email" error={err('email')}>
-          <Input type="email" autoComplete="off" {...register('email', { required: 'Enter an email' })} error={err('email')} />
-        </Field>
+        {!editing && (
+          <Field label="Password (optional)" error={err('password')} hint="At least 10 characters. Leave empty for a made-up one.">
+            <Input autoComplete="new-password" {...register('password')} error={err('password')} />
+          </Field>
+        )}
         <ErrorNote>{serverError}</ErrorNote>
       </form>
     </Modal>
@@ -235,13 +213,15 @@ function EditAccount({ account, onClose }) {
 const ASK = {
   close: { title: 'Close this account?', body: 'They are signed out on every device and can’t sign in again. Records they entered stay in the system.', action: 'Close account', variant: 'danger', run: (id) => Api.setActive(id, false) },
   open: { title: 'Reopen this account?', body: 'They get a new password. The old one will not work.', action: 'Reopen account', variant: 'primary', run: (id) => Api.setActive(id, true) },
-  password: { title: 'Make a new password?', body: 'The old password stops working and they are signed out on every device.', action: 'Make new password', variant: 'primary', run: (id) => Api.resetPassword(id) },
+  password: { title: 'Change password', body: 'The old password stops working and they are signed out on every device.', action: 'Change password', variant: 'primary', run: (id, password) => Api.resetPassword(id, { password }), typed: true },
+  signout: { title: 'Sign out everywhere?', body: 'They are signed out on every phone and computer. Their password stays the same.', action: 'Sign out everywhere', variant: 'primary', run: (id) => Api.signOut(id) },
 }
 
 function Confirm({ kind, account, onClose, onIssued }) {
   const ask = ASK[kind]
   const [serverError, setServerError] = useState(null)
-  const [run, busy] = useMutation(() => ask.run(account.id), { success: kind === 'close' ? `${account.name}’s account is closed` : undefined })
+  const [password, setPassword] = useState('')
+  const [run, busy] = useMutation(() => ask.run(account.id, password), { success: { close: `${account.name}’s account is closed`, signout: `${account.name} is signed out everywhere` }[kind] })
   const go = async () => {
     setServerError(null)
     const { data, error } = await run()
@@ -268,6 +248,13 @@ function Confirm({ kind, account, onClose, onIssued }) {
       }
     >
       <p className="text-sm text-ink-700">{ask.body}</p>
+      {ask.typed && (
+        <div className="mt-4">
+          <Field label="New password (optional)" hint="At least 10 characters. Leave empty and the system makes one.">
+            <Input autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+          </Field>
+        </div>
+      )}
       <ErrorNote>{serverError}</ErrorNote>
     </Modal>
   )

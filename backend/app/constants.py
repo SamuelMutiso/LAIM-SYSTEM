@@ -9,7 +9,7 @@ BRANCHES = [
 ]
 HQ_BRANCH_ID = 1
 
-ROLES = ("bishop", "pastor", "secretary", "cell_leader", "dept_leader", "admin")
+ROLES = ("bishop", "pastor", "secretary", "cell_leader", "dept_leader", "admin", "instruments")
 WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 SERVICE_DAYS = {
     "Main Service": (6,),
@@ -36,12 +36,16 @@ INVENTORY_CATEGORIES = (
     "Microphones",
     "Speakers",
     "Mixers",
-    "Amplifiers",
+    "Amplifiers & Combos",
     "Stands",
     "Cables & Accessories",
     "Media & Projection",
+    "Lighting",
+    "Generators & Power",
+    "Tents & Outdoor",
     "Furniture",
 )
+INVENTORY_USES = ("Church", "Crusade")
 
 
 def group_for(age, gender, marital_status, single_parent):

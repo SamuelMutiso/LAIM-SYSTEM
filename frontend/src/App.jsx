@@ -96,7 +96,7 @@ export default function App() {
           <Route path="offering" element={<Guard roles={OFFICE}><Offering /></Guard>} />
           <Route path="pledges" element={<Guard roles={OFFICE}><Pledges /></Guard>} />
           <Route path="activities" element={<Activities />} />
-          <Route path="inventory" element={<Guard roles={OFFICE}><Inventory /></Guard>} />
+          <Route path="inventory" element={<Guard roles={[...OFFICE, 'instruments']}><Inventory /></Guard>} />
           <Route path="forms" element={<Forms />} />
           <Route path="audit" element={<Guard roles={['bishop', 'admin']}><Audit /></Guard>} />
           <Route path="accounts" element={<Guard roles={['admin']}><Accounts /></Guard>} />

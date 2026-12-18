@@ -38,7 +38,7 @@ class User(TimestampMixin, db.Model):
     locked_until = db.Column(db.DateTime(timezone=True))
     tokens_valid_from = db.Column(db.DateTime(timezone=True))
 
-    __table_args__ = (CheckConstraint("role in ('bishop','pastor','secretary','cell_leader','dept_leader','admin')", name="ck_user_role"),)
+    __table_args__ = (CheckConstraint("role in ('bishop','pastor','secretary','bishop','pastor','secretary','cell_leader','dept_leader','admin','instruments')", name="ck_user_role"),)
 
     def set_password(self, raw):
         self.password_hash = bcrypt.generate_password_hash(raw).decode()
@@ -291,6 +291,8 @@ class InventoryItem(TimestampMixin, db.Model):
     acquired_on = db.Column(db.Date)
     last_checked = db.Column(db.Date)
     notes = db.Column(db.Text, default="")
+    use = db.Column(db.String(20), nullable=False, default="Church", server_default="Church")
+    missing = db.Column(db.String(200), nullable=False, default="", server_default="")
     custodian = db.relationship("Member")
     __table_args__ = (CheckConstraint("quantity >= 0", name="ck_inventory_qty"),)
 

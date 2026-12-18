@@ -63,6 +63,7 @@ export const Inventory = {
   update: (id, body) => put(`/inventory/${id}`, body),
   stockTake: (id, body) => post(`/inventory/${id}/stock-take`, body),
   history: (id) => get(`/inventory/${id}/history`),
+  people: () => get('/inventory/people'),
 }
 
 export const Pulse = { get: () => get('/pulse').then((d) => d.version) }
@@ -71,7 +72,8 @@ export const Accounts = {
   list: () => get('/accounts'),
   create: (body) => post('/accounts', body),
   update: (id, body) => put(`/accounts/${id}`, body),
-  resetPassword: (id) => post(`/accounts/${id}/password`),
+  resetPassword: (id, body) => post(`/accounts/${id}/password`, body),
+  signOut: (id) => post(`/accounts/${id}/sign-out`),
   setActive: (id, active) => post(`/accounts/${id}/active`, { active }),
 }
 

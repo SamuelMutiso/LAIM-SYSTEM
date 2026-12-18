@@ -3,7 +3,7 @@ from decimal import Decimal
 
 from marshmallow import EXCLUDE, Schema, ValidationError, fields, pre_load, validate, validates_schema
 
-from .constants import CONDITIONS, GENDERS, INVENTORY_CATEGORIES, MARITAL, MEMBER_STATUS, PAYMENT_METHODS, SERVICES
+from .constants import CONDITIONS, GENDERS, INVENTORY_CATEGORIES, INVENTORY_USES, MARITAL, MEMBER_STATUS, PAYMENT_METHODS, SERVICES
 
 PHONE_RE = re.compile(r"^(\+?254|0)(7|1)\d{8}$")
 MPESA_RE = re.compile(r"^[A-Z0-9]{10}$")
@@ -157,12 +157,10 @@ class LoginIn(Base):
     email = fields.Email(required=True, error_messages={"required": "Enter an email for the login.", "invalid": "Enter a valid email address."})
 
 
-class AccountEditIn(LoginIn):
+class AccountIn(LoginIn):
     name = fields.Str(required=True, validate=validate.Length(min=2, max=160, error="Enter the person's name."))
-
-
-class AccountIn(AccountEditIn):
-    role = fields.Str(required=True, validate=validate.OneOf(["bishop", "pastor", "secretary", "cell_leader", "dept_leader"], error="Choose the type of account."))
+    password = fields.Str(load_default="", validate=validate.Length(max=128))
+    role = fields.Str(required=True, validate=validate.OneOf(["bishop", "pastor", "secretary", "cell_leader", "dept_leader", "instruments"], error="Choose the type of account."))
     branch_id = fields.Int(load_default=None, allow_none=True)
     cell_id = fields.Int(load_default=None, allow_none=True)
     department_id = fields.Int(load_default=None, allow_none=True)
@@ -217,6 +215,8 @@ class InventoryIn(Base):
     custodian_member_id = fields.Int(load_default=None, allow_none=True)
     acquired_on = fields.Date(load_default=None, allow_none=True)
     notes = fields.Str(load_default="")
+    use = fields.Str(load_default="Church", validate=validate.OneOf(INVENTORY_USES, error="Choose Church or Crusade."))
+    missing = fields.Str(load_default="", validate=validate.Length(max=200, error="Keep it under 200 characters."))
 
     @pre_load
     def clean(self, data, **_):
@@ -367,4 +367,6 @@ def inventory_out(i):
         "acquired_on": d(i.acquired_on),
         "last_checked": d(i.last_checked),
         "notes": i.notes,
+        "use": i.use,
+        "missing": i.missing,
     }

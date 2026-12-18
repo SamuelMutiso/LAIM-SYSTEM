@@ -1,3 +1,4 @@
+import time
 from datetime import date, timedelta
 
 import pytest
@@ -505,4 +506,41 @@ def test_admin_manages_accounts(client):
     back = client.post(f"/api/accounts/{ids['sec@t']}/active", json={"active": True}, headers=h).json
     assert client.post("/api/auth/login", json={"email": "sec@t", "password": "password-123"}).status_code == 401
     assert client.post("/api/auth/login", json={"email": "sec@t", "password": back["password"]}).status_code == 200
-    assert client.put(f"/api/accounts/{ids['sec@t']}", json={"name": "Renamed", "email": "renamed@laim.church"}, headers=h).json["account"]["name"] == "Renamed"
+    assert client.put(f"/api/accounts/{ids['sec@t']}", json={"name": "Renamed", "email": "renamed@laim.church", "role": "secretary", "branch_id": 1}, headers=h).json["account"]["name"] == "Renamed"
+    keeper = client.post("/api/accounts", json={"role": "instruments", "branch_id": 2, "name": "Keeper", "email": "keep@laim.church", "password": "short"}, headers=h)
+    assert keeper.json["field"] == "password"
+    keeper = client.post("/api/accounts", json={"role": "instruments", "branch_id": 2, "name": "Keeper", "email": "keep@laim.church", "password": "my-own-pass-1"}, headers=h).json
+    assert keeper["password"] == "my-own-pass-1"
+    kh = {"Authorization": "Bearer " + client.post("/api/auth/login", json={"email": "keep@laim.church", "password": "my-own-pass-1"}).json["access_token"]}
+    assert client.get("/api/inventory", headers=kh).status_code == 200
+    time.sleep(1.1)
+    assert client.post(f"/api/accounts/{keeper['account']['id']}/sign-out", headers=h).status_code == 200
+    assert client.get("/api/inventory", headers=kh).status_code == 401
+    moved = client.put(f"/api/accounts/{keeper['account']['id']}", json={"role": "pastor", "branch_id": 3, "name": "Keeper", "email": "keep@laim.church"}, headers=h).json["account"]
+    assert (moved["role"], moved["branch_id"]) == ("pastor", 3)
+    assert client.put(f"/api/accounts/{ids['root@t']}", json={"role": "pastor", "branch_id": 1, "name": "x y", "email": "root@t"}, headers=h).status_code == 403
+    assert client.post(f"/api/accounts/{ids['bishop@t']}/password", json={"password": "bishop-new-pass"}, headers=h).json["password"] == "bishop-new-pass"
+
+
+def test_instruments_keeper_looks_after_inventory_only(client):
+    k = User(email="keep@t", name="Keeper", role="instruments", branch_id=2)
+    k.set_password("password-123")
+    db.session.add(k)
+    db.session.commit()
+    h, sec = login(client, "keep@t"), login(client, "sec@t")
+    for url in ("/api/members", "/api/tithes", "/api/dashboard", "/api/offerings", "/api/cells", "/api/accounts", "/api/audit"):
+        assert client.get(url, headers=h).status_code == 403, url
+    assert [p["full_name"] for p in client.get("/api/inventory/people", headers=h).json] == ["Peter Sankale"]
+    item = {"category": "Keyboards & Pianos", "name": "Keyboard", "brand": "Yamaha", "model": "PSR-SX700", "quantity": 1, "condition": "Needs repair", "use": "Crusade", "missing": "Power adapter"}
+    made = client.post("/api/inventory", json=item, headers=h)
+    assert made.status_code == 201 and made.json["branch_id"] == 2 and made.json["use"] == "Crusade" and made.json["missing"] == "Power adapter"
+    assert client.post("/api/inventory", json={**item, "use": "Home"}, headers=h).json["field"] == "use"
+    assert client.post("/api/inventory", json={**item, "category": "Amplifiers & Combos"}, headers=h).status_code == 201
+    iid = made.json["id"]
+    assert client.put(f"/api/inventory/{iid}", json={**item, "condition": "Good", "missing": ""}, headers=h).json["missing"] == ""
+    assert client.post(f"/api/inventory/{iid}/stock-take", json={"counted": 1, "condition": "Good"}, headers=h).status_code == 200
+    assert client.put(f"/api/inventory/{iid}", json=item, headers=sec).status_code == 403
+    hq = client.post("/api/inventory", json=item, headers=sec).json["id"]
+    assert client.put(f"/api/inventory/{hq}", json=item, headers=h).status_code == 403
+    assert client.post("/api/inventory", json=item, headers=login(client, "pastor2@t")).status_code == 403
+    assert len(client.get("/api/inventory", headers=login(client, "pastor2@t")).json) == 2

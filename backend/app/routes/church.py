@@ -12,13 +12,30 @@ from .giving import fund_target
 from .people import OFFICE, load
 
 
+KEEPERS = ("secretary", "instruments")
+
+
+def require_keeper(user, branch_id=None):
+    if user.role not in KEEPERS:
+        raise ApiError(403, "Only the branch secretary or instruments keeper can change the inventory.")
+    if branch_id is not None and branch_id != user.branch_id:
+        raise ApiError(403, "You can only change your own branch's inventory.")
+
+
 @api.get("/inventory")
-@login_required(*OFFICE)
+@login_required(*OFFICE, "instruments")
 def list_inventory(user):
     q = apply_scope(InventoryItem.query, InventoryItem, user)
     if request.args.get("category"):
         q = q.filter(InventoryItem.category == request.args["category"])
     return jsonify([inventory_out(i) for i in q.order_by(InventoryItem.branch_id, InventoryItem.category, InventoryItem.name)])
+
+
+@api.get("/inventory/people")
+@login_required(*KEEPERS)
+def inventory_people(user):
+    rows = Member.query.filter_by(branch_id=user.branch_id, membership_status="Active").order_by(Member.first_name, Member.last_name)
+    return jsonify([{"id": m.id, "full_name": m.full_name} for m in rows])
 
 
 def _custodian_ok(user, member_id):
@@ -29,9 +46,9 @@ def _custodian_ok(user, member_id):
 
 
 @api.post("/inventory")
-@login_required("secretary")
+@login_required(*KEEPERS)
 def create_item(user):
-    require_write(user)
+    require_keeper(user)
     data = load(InventoryIn)
     _custodian_ok(user, data.get("custodian_member_id"))
     it = InventoryItem(branch_id=user.branch_id, last_checked=date.today(), **data)
@@ -42,10 +59,10 @@ def create_item(user):
 
 
 @api.put("/inventory/<int:iid>")
-@login_required("secretary")
+@login_required(*KEEPERS)
 def update_item(user, iid):
     it = db.get_or_404(InventoryItem, iid)
-    require_write(user, it.branch_id)
+    require_keeper(user, it.branch_id)
     data = load(InventoryIn)
     _custodian_ok(user, data.get("custodian_member_id"))
     changes = []
@@ -59,7 +76,7 @@ def update_item(user, iid):
 
 
 @api.get("/inventory/<int:iid>/history")
-@login_required(*OFFICE)
+@login_required(*OFFICE, "instruments")
 def item_history(user, iid):
     it = db.get_or_404(InventoryItem, iid)
     if user.role != "bishop" and it.branch_id != user.branch_id:
@@ -69,10 +86,10 @@ def item_history(user, iid):
 
 
 @api.post("/inventory/<int:iid>/stock-take")
-@login_required("secretary")
+@login_required(*KEEPERS)
 def stock_take(user, iid):
     it = db.get_or_404(InventoryItem, iid)
-    require_write(user, it.branch_id)
+    require_keeper(user, it.branch_id)
     data = load(StockTakeIn)
     condition = "Missing" if data["counted"] == 0 else data["condition"]
     db.session.add(StockTake(item_id=it.id, date=date.today(), counted=data["counted"], expected=it.quantity, condition=condition, checked_by=user.name, note=data["note"]))
