@@ -21,6 +21,7 @@ flask-cors = "==6.0.5"
 openpyxl = "==3.1.5"
 reportlab = "==4.4.10"
 python-dotenv = "==1.2.4"
+pillow = "==13.0.0"
 
 [dev-packages]
 pytest = "*"
