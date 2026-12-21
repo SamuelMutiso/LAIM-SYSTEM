@@ -77,6 +77,13 @@ export const Accounts = {
   setActive: (id, active) => post(`/accounts/${id}/active`, { active }),
 }
 
+export const Events = {
+  list: (params) => get('/events', params),
+  create: (body) => post('/events', body),
+  update: (id, body) => put(`/events/${id}`, body),
+  remove: (id) => del(`/events/${id}`),
+}
+
 export const Audit = { list: () => get('/audit') }
 
 export const Departments = {

@@ -9,14 +9,15 @@ from .models import AuditLog, PaymentReference, User
 
 
 class ApiError(Exception):
-    def __init__(self, status, message, field=None):
+    def __init__(self, status, message, field=None, extra=None):
         super().__init__(message)
         self.status = status
         self.message = message
         self.field = field
+        self.extra = extra or {}
 
     def response(self):
-        body = {"message": self.message}
+        body = {"message": self.message, **self.extra}
         if self.field:
             body["field"] = self.field
         return jsonify(body), self.status

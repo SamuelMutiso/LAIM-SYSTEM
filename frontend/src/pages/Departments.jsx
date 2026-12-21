@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useSelector } from 'react-redux'
+import ComingUp from '../components/ComingUp'
 import { useForm } from 'react-hook-form'
 import { format } from 'date-fns'
 import { ArrowLeft, CalendarDays, Check, Copy, FilePlus2, KeyRound, Network, Pencil, Phone, Plus, Trash2, UserPlus, Users } from 'lucide-react'
@@ -213,6 +214,7 @@ export function DepartmentPage() {
           </>
         }
       />
+      {user.role === 'dept_leader' && <ComingUp className="mb-6" />}
 
       <div className="mb-6 grid gap-4 md:grid-cols-3">
         <PersonCard label="Leader" person={d.leader} extra={d.login_email ? `Signs in as ${d.login_email}` : isSecretary && d.leader ? 'No login yet' : null} />

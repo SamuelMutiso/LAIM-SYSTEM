@@ -16,6 +16,7 @@ import HomeChurch from './pages/HomeChurch'
 import Leadership from './pages/Leadership'
 import Inventory from './pages/Inventory'
 import Activities from './pages/Activities'
+import CalendarPage from './pages/Calendar'
 import Forms from './pages/Forms'
 import Accounts from './pages/Accounts'
 import Audit from './pages/Audit'
@@ -96,6 +97,7 @@ export default function App() {
           <Route path="offering" element={<Guard roles={OFFICE}><Offering /></Guard>} />
           <Route path="pledges" element={<Guard roles={OFFICE}><Pledges /></Guard>} />
           <Route path="activities" element={<Activities />} />
+          <Route path="calendar" element={<CalendarPage />} />
           <Route path="inventory" element={<Guard roles={[...OFFICE, 'instruments']}><Inventory /></Guard>} />
           <Route path="forms" element={<Forms />} />
           <Route path="audit" element={<Guard roles={['bishop', 'admin']}><Audit /></Guard>} />

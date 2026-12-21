@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSelector } from 'react-redux'
+import ComingUp from '../components/ComingUp'
 import { useForm } from 'react-hook-form'
 import { format, isThursday, previousThursday } from 'date-fns'
 import { CalendarCheck, CheckCircle2, Clock, Eye, FileText, Home, MapPin, Pencil, Plus, Printer, Send, UserRound, Users, X } from 'lucide-react'
@@ -32,6 +33,7 @@ function LeaderView({ user }) {
   return (
     <div>
       <PageHeader eyebrow="Home Church · Thursdays 6–7 PM" title={cell ? `${cell.name} Home Church` : 'Home Church'} subtitle={cell ? `${cell.area} · Leader: ${user.name}` : ''} />
+      <ComingUp className="mb-6" />
       {cell && (
         <div className="mb-6 grid gap-4 sm:grid-cols-3">
           <Card className="flex items-center gap-4 p-5">

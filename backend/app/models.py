@@ -355,3 +355,18 @@ class DepartmentReport(TimestampMixin, db.Model):
     people_involved = db.Column(db.Integer)
     submitted_by_id = db.Column(db.Integer, db.ForeignKey("users.id"))
     submitted_by_name = db.Column(db.String(160), default="")
+
+
+class ChurchEvent(TimestampMixin, db.Model):
+    __tablename__ = "church_events"
+    id = db.Column(db.Integer, primary_key=True)
+    branch_id = db.Column(db.Integer, db.ForeignKey("branches.id"), nullable=False, index=True)
+    all_branches = db.Column(db.Boolean, nullable=False, default=False)
+    title = db.Column(db.String(160), nullable=False)
+    starts_on = db.Column(db.Date, nullable=False, index=True)
+    ends_on = db.Column(db.Date, nullable=False, index=True)
+    time = db.Column(db.String(80), nullable=False, default="")
+    venue = db.Column(db.String(160), nullable=False, default="")
+    details = db.Column(db.Text, nullable=False, default="")
+    created_by_id = db.Column(db.Integer, db.ForeignKey("users.id"))
+    created_by_name = db.Column(db.String(160), nullable=False, default="")

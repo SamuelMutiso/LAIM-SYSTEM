@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useSelector } from 'react-redux'
+import ComingUp from '../components/ComingUp'
 import { useForm } from 'react-hook-form'
 import { AlertTriangle, Boxes, ClipboardCheck, Download, Pencil, Plus } from 'lucide-react'
 import { Inventory as Api } from '../api/services'
@@ -71,6 +72,7 @@ export default function Inventory() {
           </>
         }
       />
+      {user.role === 'instruments' && <ComingUp className="mb-5" />}
       {!canWrite && (
         <div className="mb-4">
           <ReadOnlyNote role={user.role} />

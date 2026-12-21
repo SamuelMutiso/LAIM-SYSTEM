@@ -170,6 +170,21 @@ class AccountIn(LoginIn):
         return _blank_to_none(dict(data), ["branch_id", "cell_id", "department_id"])
 
 
+class EventIn(Base):
+    title = fields.Str(required=True, validate=validate.Length(min=2, max=160, error="Give the event a name."))
+    starts_on = fields.Date(required=True, error_messages={"required": "Choose the date.", "invalid": "Choose the date."})
+    ends_on = fields.Date(load_default=None, allow_none=True)
+    time = fields.Str(load_default="", validate=validate.Length(max=80))
+    venue = fields.Str(load_default="", validate=validate.Length(max=160))
+    details = fields.Str(load_default="", validate=validate.Length(max=2000))
+    all_branches = fields.Bool(load_default=False)
+    confirm = fields.Bool(load_default=False)
+
+    @pre_load
+    def clean(self, data, **_):
+        return _blank_to_none(dict(data), ["ends_on"])
+
+
 class CellReportIn(Base):
     cell_id = fields.Int(load_default=None, allow_none=True)
     date = fields.Date(required=True)

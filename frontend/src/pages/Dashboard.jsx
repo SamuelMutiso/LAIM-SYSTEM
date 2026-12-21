@@ -11,6 +11,7 @@ import { YoutubeIcon, FacebookIcon } from '../components/Brand'
 import { BRANCHES, DAYS, GROUPS, SOCIAL, WEEKLY_PROGRAMME, branchById, groupLabel } from '../lib/constants'
 import { compactMoney, money, num, fmtDate, ageOf, today } from '../lib/utils'
 import { upcomingMonthly } from '../lib/schedule'
+import ComingUp from '../components/ComingUp'
 
 const CHANNEL_UPLOADS = 'UUTvKlwkba8cRwGFJT3o3Pzg'
 
@@ -47,6 +48,7 @@ export default function Dashboard() {
   return (
     <div>
       <PageHeader eyebrow={format(TODAY, 'EEEE, d MMMM yyyy')} title={`${greet}, ${hello.split(' — ')[0]}`} subtitle="Here is how the church is doing this month." />
+      <ComingUp className="mb-6" />
 
       {loading || !d ? (
         <Card>

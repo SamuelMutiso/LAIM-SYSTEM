@@ -544,3 +544,47 @@ def test_instruments_keeper_looks_after_inventory_only(client):
     assert client.put(f"/api/inventory/{hq}", json=item, headers=h).status_code == 403
     assert client.post("/api/inventory", json=item, headers=login(client, "pastor2@t")).status_code == 403
     assert len(client.get("/api/inventory", headers=login(client, "pastor2@t")).json) == 2
+
+
+def test_calendar_rules(client):
+    from app.models import ChurchEvent
+
+    hq, kor, bishop, pastor2, cell = login(client, "sec@t"), None, login(client, "bishop@t"), login(client, "pastor2@t"), login(client, "cell@t")
+    k = User(email="sec2@t", name="Korrompoi Secretary", role="secretary", branch_id=2)
+    k.set_password("password-123")
+    db.session.add(k)
+    db.session.commit()
+    kor = login(client, "sec2@t")
+    passover = {"title": "Passover Convention", "starts_on": "2027-04-22", "ends_on": "2027-04-25", "venue": "HQ", "all_branches": True}
+    assert client.post("/api/events", json=passover, headers=kor).status_code == 403
+    assert client.post("/api/events", json=passover, headers=pastor2).status_code == 403
+    youth = client.post("/api/events", json={"title": "Youth Service", "starts_on": "2027-04-23"}, headers=kor)
+    assert youth.status_code == 201 and youth.json["branch"] and not youth.json["all_branches"]
+    clash = client.post("/api/events", json=passover, headers=hq)
+    assert clash.status_code == 409 and [c["title"] for c in clash.json["clashes"]] == ["Youth Service"]
+    made = client.post("/api/events", json={**passover, "confirm": True}, headers=hq)
+    assert made.status_code == 201 and made.json["all_branches"]
+    for who in (kor, hq):
+        refused = client.post("/api/events", json={"title": "Wedding", "starts_on": "2027-04-24", "confirm": True}, headers=who)
+        assert refused.status_code == 409 and "HQ has set Passover Convention" in refused.json["message"]
+    assert client.post("/api/events", json={"title": "Prayer day", "starts_on": "2027-05-10"}, headers=kor).status_code == 201
+    same = client.post("/api/events", json={"title": "Choir practice", "starts_on": "2027-05-10"}, headers=kor)
+    assert same.status_code == 409 and same.json["clashes"][0]["title"] == "Prayer day"
+    assert client.post("/api/events", json={"title": "Choir practice", "starts_on": "2027-05-10", "confirm": True}, headers=kor).status_code == 201
+    other = client.post("/api/events", json={"title": "Women's day", "starts_on": "2027-05-02"}, headers=hq)
+    assert other.status_code == 201
+    assert client.post("/api/events", json={"title": "Men's day", "starts_on": "2027-05-02"}, headers=kor).status_code == 201
+    assert client.post("/api/events", json={"title": "x", "starts_on": "2027-05-02"}, headers=kor).json["field"] == "title"
+    assert client.post("/api/events", json={"title": "Bad", "starts_on": "2027-05-03", "ends_on": "2027-05-01"}, headers=kor).json["field"] == "ends_on"
+    assert client.put(f"/api/events/{other.json['id']}", json={"title": "Women's day", "starts_on": "2027-05-03"}, headers=kor).status_code == 403
+    assert client.delete(f"/api/events/{made.json['id']}", headers=kor).status_code == 403
+    assert client.put(f"/api/events/{made.json['id']}", json={**passover, "starts_on": "2027-04-21", "confirm": True}, headers=hq).json["starts_on"] == "2027-04-21"
+    seen = lambda h, **q: sorted(e["title"] for e in client.get("/api/events", query_string=q, headers=h).json)
+    assert seen(bishop) == ["Choir practice", "Men's day", "Passover Convention", "Prayer day", "Women's day", "Youth Service"]
+    assert seen(bishop, branch_id=1) == ["Passover Convention", "Women's day"]
+    assert seen(pastor2) == ["Choir practice", "Men's day", "Passover Convention", "Prayer day", "Youth Service"]
+    assert seen(cell) == ["Passover Convention", "Women's day"]
+    assert seen(cell, **{"from": "2027-05-01", "to": "2027-05-31"}) == ["Women's day"]
+    assert client.post("/api/events", json={"title": "Nope", "starts_on": "2027-06-01"}, headers=bishop).status_code == 403
+    assert client.delete(f"/api/events/{other.json['id']}", headers=hq).status_code == 200
+    assert ChurchEvent.query.count() == 5

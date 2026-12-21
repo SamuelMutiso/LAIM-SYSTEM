@@ -6,6 +6,7 @@ import {
   BookOpenText,
   Boxes,
   CalendarDays,
+  CalendarHeart,
   ClipboardList,
   FileSpreadsheet,
   Coins,
@@ -67,6 +68,7 @@ const NAV = [
   {
     section: 'Church',
     items: [
+      { to: '/calendar', label: 'Calendar', icon: CalendarHeart, roles: ['bishop', 'pastor', 'secretary', 'cell_leader', 'dept_leader', 'admin', 'instruments'] },
       { to: '/activities', label: 'Activities', icon: CalendarDays, roles: ['bishop', 'pastor', 'secretary', 'cell_leader', 'dept_leader', 'admin', 'instruments'] },
       { to: '/inventory', label: 'Inventory', icon: Boxes, roles: ['bishop', 'pastor', 'secretary', 'instruments'] },
       { to: '/forms', label: 'Forms', icon: ClipboardList, roles: ['bishop', 'pastor', 'secretary', 'cell_leader', 'dept_leader', 'admin', 'instruments'] },
