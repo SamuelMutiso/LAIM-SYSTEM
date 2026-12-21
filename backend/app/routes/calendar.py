@@ -1,14 +1,17 @@
 from datetime import date
+from decimal import Decimal
 
 from flask import jsonify, request
 
 from ..constants import HQ_BRANCH_ID
 from ..extensions import db
-from ..models import Branch, ChurchEvent
-from ..schemas import EventIn
-from ..security import ApiError, audit, login_required, require_write
+from ..models import Branch, ChurchEvent, FundContribution, Member, Pledge
+from ..schemas import EventIn, EventPledgeIn, FundGiftIn, money, payment_out, pledge_out
+from ..security import ApiError, audit, claim_reference, login_required, require_write
 from . import api
-from .people import load
+from .people import OFFICE, load
+
+KINDS = {"event": "event", "main": "main event", "crusade": "crusade"}
 
 
 def _names():
@@ -21,6 +24,8 @@ def _out(e, names):
         "branch_id": e.branch_id,
         "branch": names.get(e.branch_id, ""),
         "all_branches": e.all_branches,
+        "kind": e.kind,
+        "target": money(e.target) if e.target else None,
         "title": e.title,
         "starts_on": e.starts_on.isoformat(),
         "ends_on": e.ends_on.isoformat(),
@@ -54,13 +59,19 @@ def _check(user, data, skip_id=None):
         raise ApiError(422, "The last day can't be before the first day.", "ends_on")
     if (ends - starts).days > 30:
         raise ApiError(422, "An event can last at most 31 days.", "ends_on")
+    if data["kind"] == "main":
+        data["all_branches"] = True
     if data["all_branches"] and user.branch_id != HQ_BRANCH_ID:
-        raise ApiError(403, "Only the HQ secretary can set events for all branches.")
+        raise ApiError(403, "Only the HQ secretary can set main events or events for all branches.")
     names = _names()
     clash = _overlapping(starts, ends, skip_id)
     hq = clash.filter(ChurchEvent.all_branches.is_(True)).order_by(ChurchEvent.starts_on).first()
     if hq:
         raise ApiError(409, f"HQ has set {hq.title} for all branches on {_day(hq.starts_on)}" + (f" to {_day(hq.ends_on)}" if hq.ends_on != hq.starts_on else "") + ". Choose another date.", "starts_on")
+    if data["kind"] == "crusade":
+        other = clash.filter(ChurchEvent.kind == "crusade").order_by(ChurchEvent.starts_on).first()
+        if other:
+            raise ApiError(409, f"{names.get(other.branch_id, 'Another branch')} has {other.title} on {_day(other.starts_on)}" + (f" to {_day(other.ends_on)}" if other.ends_on != other.starts_on else "") + ". All branches support one crusade at a time. Choose another date.", "starts_on")
     if not data["confirm"]:
         others = clash.filter(ChurchEvent.all_branches.is_(False))
         if not data["all_branches"]:
@@ -80,6 +91,8 @@ def _fill(e, data, starts, ends):
     e.starts_on, e.ends_on = starts, ends
     e.time, e.venue, e.details = data["time"].strip(), data["venue"].strip(), data["details"].strip()
     e.all_branches = data["all_branches"]
+    e.kind = data["kind"]
+    e.target = data["target"]
 
 
 @api.get("/events")
@@ -93,7 +106,7 @@ def list_events(user):
         q = q.filter(ChurchEvent.starts_on <= ends)
     branch = user.branch_id if user.role not in ("bishop", "admin") else request.args.get("branch_id", type=int)
     if branch:
-        q = q.filter(db.or_(ChurchEvent.branch_id == branch, ChurchEvent.all_branches.is_(True)))
+        q = q.filter(db.or_(ChurchEvent.branch_id == branch, ChurchEvent.all_branches.is_(True), ChurchEvent.kind == "crusade"))
     names = _names()
     return jsonify([_out(e, names) for e in q.order_by(ChurchEvent.starts_on, ChurchEvent.all_branches.desc(), ChurchEvent.title).limit(500)])
 
@@ -107,7 +120,7 @@ def create_event(user):
     e = ChurchEvent(branch_id=user.branch_id, created_by_id=user.id, created_by_name=user.name)
     _fill(e, data, starts, ends)
     db.session.add(e)
-    audit(user, "Added event", f"{e.title} · {_day(starts)}" + (" · all branches" if e.all_branches else ""))
+    audit(user, "Added " + KINDS[e.kind], f"{e.title} · {_day(starts)}" + (" · all branches" if e.all_branches else ""))
     db.session.commit()
     return jsonify(_out(e, _names())), 201
 
@@ -130,7 +143,86 @@ def update_event(user, eid):
 def delete_event(user, eid):
     e = db.get_or_404(ChurchEvent, eid)
     require_write(user, e.branch_id)
+    if Pledge.query.filter_by(event_id=e.id).first() or FundContribution.query.filter_by(event_id=e.id).first():
+        raise ApiError(409, "Money has been recorded for this event, so it can't be removed. Change its date instead.")
     audit(user, "Removed event", f"{e.title} · {_day(e.starts_on)}")
     db.session.delete(e)
     db.session.commit()
     return jsonify(ok=True)
+
+
+def _visible(user, eid):
+    e = db.get_or_404(ChurchEvent, eid)
+    if user.role != "bishop" and not (e.branch_id == user.branch_id or e.all_branches or e.kind == "crusade"):
+        raise ApiError(404, "Event not found.")
+    return e
+
+
+@api.get("/events/<int:eid>/giving")
+@login_required(*OFFICE)
+def event_giving(user, eid):
+    e = _visible(user, eid)
+    pledges = Pledge.query.filter_by(event_id=e.id).all()
+    gifts = FundContribution.query.filter_by(event_id=e.id).order_by(FundContribution.date.desc()).all()
+    zero = Decimal(0)
+    cash = sum((g.amount for g in gifts), start=zero)
+    pledged = sum((p.amount for p in pledges), start=zero)
+    paid = sum((p.paid for p in pledges), start=zero)
+    raised = cash + paid
+    names = _names()
+    by_branch = {}
+    for g in gifts:
+        by_branch.setdefault(g.branch_id, [zero, zero])[0] += g.amount
+    for p in pledges:
+        by_branch.setdefault(p.branch_id, [zero, zero])[0] += p.paid
+        by_branch[p.branch_id][1] += p.amount
+    mine = (lambda b: True) if user.role == "bishop" else (lambda b: b == user.branch_id)
+    return jsonify(
+        {
+            "target": money(e.target) if e.target else None,
+            "raised": money(raised),
+            "gifts_total": money(cash),
+            "pledged": money(pledged),
+            "pledge_paid": money(paid),
+            "owed": money(sum((p.balance for p in pledges), start=zero)),
+            "remaining": money(max(e.target - raised, zero)) if e.target else None,
+            "by_branch": [{"branch_id": b, "branch": names.get(b, ""), "raised": money(v[0]), "pledged": money(v[1])} for b, v in sorted(by_branch.items())],
+            "pledges": sorted((pledge_out(p) for p in pledges if mine(p.branch_id)), key=lambda p: (-p["balance"], p["member_name"])),
+            "gifts": [{**payment_out(g), "contributor": g.contributor, "branch_id": g.branch_id} for g in gifts if mine(g.branch_id)],
+            "can_record": user.role == "secretary",
+        }
+    )
+
+
+@api.post("/events/<int:eid>/gifts")
+@login_required("secretary")
+def event_gift(user, eid):
+    require_write(user)
+    e = _visible(user, eid)
+    data = load(FundGiftIn)
+    m = db.session.get(Member, data["member_id"]) if data.get("member_id") else None
+    if data.get("member_id") and (not m or m.branch_id != user.branch_id):
+        raise ApiError(422, "Pick a member from your branch.", "member_id")
+    contributor = m.full_name if m else (data.get("contributor") or "Anonymous").strip()
+    claim_reference(data["method"], data["reference"], "event")
+    g = FundContribution(project=e.title, event_id=e.id, date=data["date"], amount=data["amount"], method=data["method"], reference=data["reference"] if data["method"] != "cash" else "", member_id=m.id if m else None, contributor=contributor, branch_id=user.branch_id, recorded_by_id=user.id)
+    db.session.add(g)
+    audit(user, "Recorded event gift", f"{e.title} · {contributor} · KSh {data['amount']:,.0f}")
+    db.session.commit()
+    return jsonify({**payment_out(g), "contributor": g.contributor, "branch_id": g.branch_id}), 201
+
+
+@api.post("/events/<int:eid>/pledges")
+@login_required("secretary")
+def event_pledge(user, eid):
+    require_write(user)
+    e = _visible(user, eid)
+    data = load(EventPledgeIn)
+    m = db.session.get(Member, data["member_id"])
+    if not m or m.branch_id != user.branch_id:
+        raise ApiError(422, "Pick a member from your branch.", "member_id")
+    p = Pledge(member_id=m.id, branch_id=m.branch_id, project=e.title, event_id=e.id, amount=data["amount"], pledged_on=date.today(), due_date=data["due_date"], notes=data["notes"])
+    db.session.add(p)
+    audit(user, "Recorded event pledge", f"{e.title} · {m.full_name} · KSh {data['amount']:,.0f}")
+    db.session.commit()
+    return jsonify(pledge_out(p)), 201

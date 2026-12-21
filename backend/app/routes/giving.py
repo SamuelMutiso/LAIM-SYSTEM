@@ -230,8 +230,8 @@ def fund_target():
 @api.get("/building-fund")
 @login_required(*OFFICE)
 def building_fund(user):
-    gifts = apply_scope(FundContribution.query, FundContribution, user).order_by(FundContribution.date.desc()).all()
-    pledges = apply_scope(Pledge.query, Pledge, user).all()
+    gifts = apply_scope(FundContribution.query.filter(FundContribution.event_id.is_(None)), FundContribution, user).order_by(FundContribution.date.desc()).all()
+    pledges = apply_scope(Pledge.query.filter(Pledge.event_id.is_(None)), Pledge, user).all()
     direct = sum((g.amount for g in gifts), start=Decimal(0))
     paid = sum((p.paid for p in pledges), start=Decimal(0))
     return jsonify(

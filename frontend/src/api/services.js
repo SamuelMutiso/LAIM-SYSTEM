@@ -82,6 +82,9 @@ export const Events = {
   create: (body) => post('/events', body),
   update: (id, body) => put(`/events/${id}`, body),
   remove: (id) => del(`/events/${id}`),
+  giving: (id) => get(`/events/${id}/giving`),
+  gift: (id, body) => post(`/events/${id}/gifts`, body),
+  pledge: (id, body) => post(`/events/${id}/pledges`, body),
 }
 
 export const Audit = { list: () => get('/audit') }

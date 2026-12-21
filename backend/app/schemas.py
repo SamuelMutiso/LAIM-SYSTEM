@@ -178,11 +178,20 @@ class EventIn(Base):
     venue = fields.Str(load_default="", validate=validate.Length(max=160))
     details = fields.Str(load_default="", validate=validate.Length(max=2000))
     all_branches = fields.Bool(load_default=False)
+    kind = fields.Str(load_default="event", validate=validate.OneOf(["event", "main", "crusade"], error="Choose the type of event."))
+    target = fields.Decimal(load_default=None, allow_none=True, places=2, validate=validate.Range(min=Decimal("1"), max=Decimal("9999999999"), error="Enter an amount greater than zero."))
     confirm = fields.Bool(load_default=False)
 
     @pre_load
     def clean(self, data, **_):
-        return _blank_to_none(dict(data), ["ends_on"])
+        return _blank_to_none(dict(data), ["ends_on", "target"])
+
+
+class EventPledgeIn(Base):
+    member_id = fields.Int(required=True, error_messages={"required": "Pick the member."})
+    amount = fields.Decimal(required=True, places=2, validate=validate.Range(min=Decimal("1"), max=Decimal("99999999"), error="Enter an amount greater than zero."))
+    due_date = fields.Date(required=True, error_messages={"required": "Set the date it should be paid by."})
+    notes = fields.Str(load_default="", validate=validate.Length(max=500))
 
 
 class CellReportIn(Base):

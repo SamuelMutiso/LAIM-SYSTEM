@@ -588,3 +588,46 @@ def test_calendar_rules(client):
     assert client.post("/api/events", json={"title": "Nope", "starts_on": "2027-06-01"}, headers=bishop).status_code == 403
     assert client.delete(f"/api/events/{other.json['id']}", headers=hq).status_code == 200
     assert ChurchEvent.query.count() == 5
+
+
+def test_main_events_crusades_and_event_money(client):
+    k = User(email="sec2@t", name="Korrompoi Secretary", role="secretary", branch_id=2)
+    k.set_password("password-123")
+    db.session.add(k)
+    db.session.commit()
+    hq, kor, bishop, pastor2, cell = login(client, "sec@t"), login(client, "sec2@t"), login(client, "bishop@t"), login(client, "pastor2@t"), login(client, "cell@t")
+    passover = {"title": "Passover Convention", "starts_on": "2027-04-22", "ends_on": "2027-04-25", "kind": "main", "target": 1000000}
+    assert client.post("/api/events", json=passover, headers=kor).status_code == 403
+    main = client.post("/api/events", json=passover, headers=hq).json
+    assert main["kind"] == "main" and main["all_branches"] and main["target"] == 1000000
+    crusade = client.post("/api/events", json={"title": "Korrompoi Crusade", "starts_on": "2027-03-05", "ends_on": "2027-03-07", "kind": "crusade", "target": 150000}, headers=kor).json
+    other = client.post("/api/events", json={"title": "HQ Crusade", "starts_on": "2027-03-07", "kind": "crusade"}, headers=hq)
+    assert other.status_code == 409 and "has Korrompoi Crusade on Fri 5 Mar 2027" in other.json["message"] and "one crusade at a time" in other.json["message"]
+    assert client.post("/api/events", json={"title": "HQ Crusade", "starts_on": "2027-03-07", "kind": "crusade", "confirm": True}, headers=hq).status_code == 409
+    assert client.post("/api/events", json={"title": "Prayer day", "starts_on": "2027-03-07"}, headers=hq).status_code == 201
+    assert client.post("/api/events", json={"title": "Bad", "starts_on": "2027-03-20", "kind": "party"}, headers=hq).json["field"] == "kind"
+    assert "Korrompoi Crusade" in [e["title"] for e in client.get("/api/events", headers=cell).json]
+    gift = {"amount": 200000, "method": "cash", "date": "2027-01-10", "contributor": "Women's Fellowship"}
+    assert client.post(f"/api/events/{main['id']}/gifts", json=gift, headers=hq).status_code == 201
+    assert client.post(f"/api/events/{main['id']}/gifts", json={**gift, "amount": 5000, "method": "mpesa", "reference": "UJK4H7X2PQ"}, headers=kor).status_code == 201
+    assert client.post(f"/api/events/{main['id']}/gifts", json={**gift, "method": "mpesa", "reference": "UJK4H7X2PQ"}, headers=hq).status_code == 409
+    assert client.post(f"/api/events/{main['id']}/pledges", json={"member_id": 3, "amount": 400000, "due_date": "2027-04-01"}, headers=hq).json["field"] == "member_id"
+    pl = client.post(f"/api/events/{main['id']}/pledges", json={"member_id": 1, "amount": 400000, "due_date": "2027-04-01"}, headers=hq).json
+    assert pl["project"] == "Passover Convention"
+    assert client.post(f"/api/pledges/{pl['id']}/payments", json={"amount": 100000, "method": "cash"}, headers=hq).status_code == 201
+    client.post(f"/api/events/{main['id']}/pledges", json={"member_id": 3, "amount": 20000, "due_date": "2027-04-01"}, headers=kor)
+    for who in (pastor2, bishop, cell):
+        assert client.post(f"/api/events/{main['id']}/gifts", json=gift, headers=who).status_code == 403
+    g = client.get(f"/api/events/{main['id']}/giving", headers=bishop).json
+    assert (g["target"], g["gifts_total"], g["pledged"], g["pledge_paid"], g["raised"], g["owed"], g["remaining"]) == (1000000, 205000, 420000, 100000, 305000, 320000, 695000)
+    assert len(g["pledges"]) == 2 and len(g["gifts"]) == 2 and [b["branch_id"] for b in g["by_branch"]] == [1, 2]
+    g2 = client.get(f"/api/events/{main['id']}/giving", headers=pastor2).json
+    assert g2["raised"] == 305000 and [p["member_name"] for p in g2["pledges"]] == ["Peter Sankale"] and len(g2["gifts"]) == 1 and not g2["can_record"]
+    assert client.get(f"/api/events/{main['id']}/giving", headers=cell).status_code == 403
+    hq_only = client.post("/api/events", json={"title": "HQ Retreat", "starts_on": "2027-06-01", "target": 50000}, headers=hq).json
+    assert client.get(f"/api/events/{hq_only['id']}/giving", headers=pastor2).status_code == 404
+    assert client.post(f"/api/events/{hq_only['id']}/gifts", json=gift, headers=kor).status_code == 404
+    fund = client.get("/api/building-fund", headers=bishop).json
+    assert fund["pledged_total"] < 420000 and fund["direct_total"] < 205000
+    assert client.delete(f"/api/events/{main['id']}", headers=hq).status_code == 409
+    assert client.delete(f"/api/events/{hq_only['id']}", headers=hq).status_code == 200

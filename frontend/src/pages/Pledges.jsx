@@ -1,11 +1,10 @@
 import { useMemo, useState } from 'react'
 import { useSelector } from 'react-redux'
-import { useForm } from 'react-hook-form'
 import { format } from 'date-fns'
 import { Banknote, Building2, Download, HandCoins, Landmark, Plus, Smartphone, Target } from 'lucide-react'
 import { Members, Pledges as PledgesApi } from '../api/services'
-import { errorField, errorMessage } from '../api/client'
-import { useApi, useMutation } from '../app/hooks'
+import { useServerForm } from '../app/useServerForm'
+import { useApi } from '../app/hooks'
 import { selectBranchParam, selectCanWrite } from '../app/store'
 import { Avatar, BranchTag, Button, Card, Chips, Empty, ErrorNote, Field, Input, Loading, MemberPicker, Modal, PageHeader, PledgeStatus, ReadOnlyNote, SearchBox, Tabs, Textarea } from '../components/ui'
 import { PAYMENT_METHODS, PLEDGE_PROJECTS } from '../lib/constants'
@@ -250,7 +249,7 @@ export default function Pledges() {
   )
 }
 
-function PaymentFields({ register, watch, setValue, clearErrors, err }) {
+export function PaymentFields({ register, watch, setValue, clearErrors, err }) {
   const method = watch('method')
   const refLabel = PAYMENT_METHODS.find((m) => m.key === method)?.refLabel
   return (
@@ -284,27 +283,8 @@ function PaymentFields({ register, watch, setValue, clearErrors, err }) {
   )
 }
 
-function useServerForm(defaults, mutate, successMsg, onDone) {
-  const form = useForm({ defaultValues: defaults })
-  const [serverError, setServerError] = useState(null)
-  const [save, busy] = useMutation(mutate, { success: successMsg })
-  const submit = form.handleSubmit(async (body) => {
-    setServerError(null)
-    const { error } = await save(body)
-    if (error) {
-      const f = errorField(error)
-      if (f) form.setError(f, { message: errorMessage(error) }, { shouldFocus: true })
-      else setServerError(errorMessage(error))
-      return
-    }
-    form.reset(defaults)
-    onDone()
-  })
-  const err = (k) => form.formState.errors[k]?.message
-  return { ...form, submit, busy, serverError, err }
-}
 
-function PledgeDetail({ pledge, onClose, canWrite }) {
+export function PledgeDetail({ pledge, onClose, canWrite }) {
   const f = useServerForm(
     { date: format(today(), 'yyyy-MM-dd'), amount: '', method: 'mpesa', reference: '' },
     (body) => PledgesApi.pay(pledge.id, body),

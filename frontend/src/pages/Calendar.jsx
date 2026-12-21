@@ -4,14 +4,17 @@ import { useSearchParams } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { addMonths, eachDayOfInterval, endOfMonth, endOfWeek, format, isSameDay, isSameMonth, parseISO, startOfMonth, startOfWeek } from 'date-fns'
 import { AlertTriangle, CalendarDays, ChevronLeft, ChevronRight, Clock, MapPin, Pencil, Plus, Trash2 } from 'lucide-react'
-import { Events } from '../api/services'
+import { Events, Members } from '../api/services'
 import { errorField, errorMessage } from '../api/client'
 import { useApi, useMutation } from '../app/hooks'
 import { selectBranchParam } from '../app/store'
-import { Badge, BranchTag, Button, Card, ErrorNote, Field, Input, Loading, Modal, PageHeader, Tabs, Textarea } from '../components/ui'
+import { BranchTag, Button, Card, ErrorNote, Field, Input, Loading, MemberPicker, Modal, PageHeader, PledgeStatus, Select, Tabs, Textarea } from '../components/ui'
 import ComingUp from '../components/ComingUp'
-import { countdown, onDay, whenText } from '../lib/events'
-import { cx, today } from '../lib/utils'
+import EventBadge from '../components/EventBadge'
+import { PaymentFields, PledgeDetail } from './Pledges'
+import { useServerForm } from '../app/useServerForm'
+import { KINDS, countdown, dateTone, monthTone, onDay, whenText } from '../lib/events'
+import { cx, money, today } from '../lib/utils'
 
 const HQ = 1
 const WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
@@ -31,22 +34,24 @@ export default function CalendarPage() {
   const events = useMemo(() => data || [], [data])
   const canAdd = user.role === 'secretary'
 
+  const wanted = Number(params.get('event')) || 0
   useEffect(() => {
-    const id = Number(params.get('event'))
-    if (!id || !data) return
-    const hit = events.find((e) => e.id === id)
-    if (hit) setOpen(hit)
-    else if (data.length) {
-      Events.list({ branch_id }).then((all) => {
-        const e = all.find((x) => x.id === id)
-        if (e) {
-          setMonth(startOfMonth(parseISO(e.starts_on)))
-          setOpen(e)
-        }
-      })
+    if (!wanted) return
+    let live = true
+    Events.list({ branch_id }).then((all) => {
+      const e = all.find((x) => x.id === wanted)
+      if (!live || !e) return
+      setMonth(startOfMonth(parseISO(e.starts_on)))
+      setOpen(e)
+    })
+    return () => {
+      live = false
     }
-    setParams({}, { replace: true })
-  }, [params, data, events, branch_id, setParams])
+  }, [wanted, branch_id])
+  const closeEvent = () => {
+    setOpen(null)
+    if (wanted) setParams({}, { replace: true })
+  }
 
   const shown = view === 'month' ? events.filter((e) => (picked ? onDay(e, picked) : parseISO(e.starts_on) <= endOfMonth(month) && parseISO(e.ends_on) >= month)) : events
   const byMonth = view === 'year' ? Array.from({ length: 12 }, (_, m) => [new Date(year, m, 1), events.filter((e) => parseISO(e.starts_on).getMonth() === m && parseISO(e.starts_on).getFullYear() === year)]) : []
@@ -124,15 +129,21 @@ export default function CalendarPage() {
           <ComingUp />
           <Card className="space-y-2 p-5 text-sm text-ink-600">
             <div className="flex items-center gap-2">
+              <span className="h-3 w-3 rounded-full bg-flame-400" /> Main church event
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="h-3 w-3 rounded-full bg-scripture-600" /> Crusade · one at a time, all branches support it
+            </div>
+            <div className="flex items-center gap-2">
               <span className="h-3 w-3 rounded-full bg-altar-700" /> Set by HQ for all branches
             </div>
             <div className="flex items-center gap-2">
-              <span className="h-3 w-3 rounded-full bg-flame-400" /> One branch only
+              <span className="h-3 w-3 rounded-full border border-flame-200 bg-flame-50" /> One branch only
             </div>
           </Card>
         </div>
       </div>
-      {open && <EventDetail event={open} user={user} onClose={() => setOpen(null)} onEdit={() => (setEditing(open), setOpen(null))} />}
+      {open && <EventDetail event={open} user={user} onClose={closeEvent} onEdit={() => (setEditing(open), closeEvent())} />}
       {editing && <EventForm event={editing} user={user} onClose={() => setEditing(null)} />}
     </div>
   )
@@ -157,6 +168,8 @@ function MonthGrid({ month, events, picked, onPick }) {
         {days.map((d) => {
           const here = events.filter((e) => onDay(e, d))
           const hq = here.some((e) => e.all_branches)
+          const main = here.some((e) => e.kind === 'main')
+          const crusade = here.some((e) => e.kind === 'crusade')
           return (
             <button
               key={d.toISOString()}
@@ -164,7 +177,15 @@ function MonthGrid({ month, events, picked, onPick }) {
               className={cx(
                 'flex aspect-square flex-col items-center justify-center rounded-xl text-sm transition sm:aspect-auto sm:h-14',
                 !isSameMonth(d, month) && 'text-ink-300',
-                hq ? 'bg-altar-700 font-bold text-white' : here.length ? 'bg-flame-50 font-semibold text-ink-900' : 'hover:bg-ink-50',
+                main
+                  ? 'bg-flame-400 font-bold text-altar-900'
+                  : hq
+                    ? 'bg-altar-700 font-bold text-white'
+                    : crusade
+                      ? 'bg-scripture-600 font-bold text-white'
+                      : here.length
+                        ? 'bg-flame-50 font-semibold text-ink-900'
+                        : 'hover:bg-ink-50',
                 picked && isSameDay(d, picked) && 'ring-2 ring-flame-400',
                 isSameDay(d, t) && !hq && 'ring-1 ring-altar-400',
               )}
@@ -173,7 +194,7 @@ function MonthGrid({ month, events, picked, onPick }) {
               {here.length > 0 && (
                 <span className="mt-0.5 flex gap-0.5">
                   {here.slice(0, 3).map((e) => (
-                    <span key={e.id} className={cx('h-1.5 w-1.5 rounded-full', e.all_branches ? 'bg-flame-300' : 'bg-flame-400')} />
+                    <span key={e.id} className={cx('h-1.5 w-1.5 rounded-full', main ? 'bg-altar-800' : hq || crusade ? 'bg-flame-300' : 'bg-flame-400')} />
                   ))}
                 </span>
               )}
@@ -193,16 +214,18 @@ function EventList({ events, onOpen, empty }) {
       {events.map((e) => (
         <li key={e.id}>
           <button onClick={() => onOpen(e)} className="flex w-full items-center gap-3 px-5 py-3.5 text-left hover:bg-ink-50">
-            <div className={cx('grid h-14 w-14 shrink-0 place-items-center rounded-2xl text-center leading-none', e.all_branches ? 'bg-altar-700 text-white' : 'bg-flame-50 text-ink-900')}>
+            <div className={cx('grid h-14 w-14 shrink-0 place-items-center rounded-2xl text-center leading-none', dateTone(e))}>
               <div>
-                <div className={cx('text-[10px] font-bold uppercase', e.all_branches ? 'text-flame-300' : 'text-flame-700')}>{format(parseISO(e.starts_on), 'MMM')}</div>
+                <div className={cx('text-[10px] font-bold uppercase', monthTone(e))}>{format(parseISO(e.starts_on), 'MMM')}</div>
                 <div className="font-display text-xl font-bold">{format(parseISO(e.starts_on), 'd')}</div>
               </div>
             </div>
             <div className="min-w-0 flex-1">
               <div className="font-semibold text-ink-900">{e.title}</div>
               <div className="mt-0.5 text-xs text-ink-500">{[whenText(e), e.time, e.venue].filter(Boolean).join(' · ')}</div>
-              <div className="mt-1">{e.all_branches ? <Badge tone="altar">All branches</Badge> : <BranchTag id={e.branch_id} />}</div>
+              <div className="mt-1">
+                <EventBadge event={e} />
+              </div>
             </div>
             <span className={cx('shrink-0 text-xs font-bold', countdown(e, t) === 'ended' ? 'text-ink-400' : 'text-altar-700')}>{countdown(e, t)}</span>
           </button>
@@ -214,6 +237,7 @@ function EventList({ events, onOpen, empty }) {
 
 function EventDetail({ event: e, user, onClose, onEdit }) {
   const mine = user.role === 'secretary' && user.branch_id === e.branch_id
+  const moneyShown = ['bishop', 'pastor', 'secretary'].includes(user.role) && (e.target || e.kind !== 'event')
   const [asking, setAsking] = useState(false)
   const [remove, busy] = useMutation(() => Events.remove(e.id), {
     success: 'Event removed',
@@ -223,8 +247,8 @@ function EventDetail({ event: e, user, onClose, onEdit }) {
       open
       onClose={onClose}
       title={e.title}
-      subtitle={e.all_branches ? 'All branches · set by HQ' : e.branch}
-      width="max-w-md"
+      subtitle={e.kind === 'main' ? 'Main church event · all branches' : e.kind === 'crusade' ? `Crusade · ${e.branch}` : e.all_branches ? 'All branches · set by HQ' : e.branch}
+      width={moneyShown ? 'max-w-2xl' : 'max-w-md'}
       footer={
         mine ? (
           asking ? (
@@ -271,6 +295,7 @@ function EventDetail({ event: e, user, onClose, onEdit }) {
         {e.details && <p className="whitespace-pre-line rounded-xl bg-linen p-3.5">{e.details}</p>}
         {e.created_by && <p className="text-xs text-ink-400">Added by {e.created_by}</p>}
       </div>
+      {moneyShown && <Giving event={e} />}
     </Modal>
   )
 }
@@ -279,6 +304,8 @@ function EventForm({ event, user, onClose }) {
   const editing = !!event.id
   const { register, handleSubmit, setError, setFocus, formState, watch } = useForm({
     defaultValues: {
+      kind: event.kind || 'event',
+      target: event.target || '',
       title: event.title || '',
       starts_on: event.starts_on || '',
       ends_on: event.ends_on && event.ends_on !== event.starts_on ? event.ends_on : '',
@@ -293,10 +320,12 @@ function EventForm({ event, user, onClose }) {
   const [save, busy] = useMutation((body) => (editing ? Events.update(event.id, body) : Events.create(body)), { success: editing ? 'Event updated' : 'Event added' })
   const err = (k) => formState.errors[k]?.message
   const everyone = watch('all_branches')
+  const kind = watch('kind')
+  const hq = user.branch_id === HQ
   const submit = (confirm) =>
     handleSubmit(async (body) => {
       setServerError(null)
-      const { error } = await save({ ...body, confirm })
+      const { error } = await save({ ...body, all_branches: body.kind === 'main' || (body.kind === 'event' && body.all_branches), confirm })
       if (!error) return onClose()
       const found = error.response?.data?.clashes
       if (found) return setClashes({ list: found, message: errorMessage(error) })
@@ -350,6 +379,23 @@ function EventForm({ event, user, onClose }) {
         </div>
       ) : (
         <form onSubmit={submit(false)} className="space-y-4">
+          <Field
+            label="Type of event"
+            error={err('kind')}
+            hint={
+              kind === 'main'
+                ? 'Shown to every branch as a main event, with a countdown on every home page.'
+                : kind === 'crusade'
+                  ? 'Only one crusade can run at a time. Every branch sees it so they can support.'
+                  : undefined
+            }
+          >
+            <Select {...register('kind')}>
+              <option value="event">{KINDS.event.label}</option>
+              <option value="crusade">{KINDS.crusade.label}</option>
+              {hq && <option value="main">{KINDS.main.label} (e.g. Passover Convention)</option>}
+            </Select>
+          </Field>
           <Field label="Event" error={err('title')}>
             <Input {...register('title', { required: 'Give the event a name' })} error={err('title')} placeholder="e.g. Passover Convention" />
           </Field>
@@ -369,10 +415,13 @@ function EventForm({ event, user, onClose }) {
               <Input {...register('venue')} placeholder="e.g. LAIM HQ" />
             </Field>
           </div>
+          <Field label="Money needed (KSh)" error={err('target')} hint="Optional. Lets everyone track gifts and pledges for this event.">
+            <Input type="number" min="1" className="num" {...register('target')} error={err('target')} placeholder="e.g. 1000000" />
+          </Field>
           <Field label="Details">
             <Textarea rows={3} {...register('details')} />
           </Field>
-          {user.branch_id === HQ && (
+          {hq && kind === 'event' && (
             <label className={cx('flex items-start gap-3 rounded-2xl border p-4 text-sm', everyone ? 'border-altar-300 bg-altar-50' : 'border-ink-200')}>
               <input type="checkbox" className="mt-0.5 h-4 w-4 accent-altar-600" {...register('all_branches')} />
               <span>
@@ -384,6 +433,197 @@ function EventForm({ event, user, onClose }) {
           <ErrorNote>{serverError}</ErrorNote>
         </form>
       )}
+    </Modal>
+  )
+}
+
+function Giving({ event }) {
+  const { data: g, loading } = useApi(() => Events.giving(event.id), [event.id])
+  const [adding, setAdding] = useState(null)
+  const [pledge, setPledge] = useState(null)
+  if (loading || !g) return <Loading rows={3} />
+  const pct = g.target ? Math.min(100, (g.raised / g.target) * 100) : 0
+  const current = pledge && g.pledges.find((p) => p.id === pledge)
+  return (
+    <div className="mt-5 space-y-4 border-t border-ink-100 pt-5">
+      <div className="rounded-2xl bg-gradient-to-br from-altar-900 to-altar-700 p-5 text-white">
+        <div className="text-xs font-bold uppercase tracking-[0.14em] text-flame-300">Money for this event</div>
+        <div className="mt-1 flex flex-wrap items-end justify-between gap-2">
+          <div className="num font-display text-3xl font-bold">{money(g.raised)}</div>
+          <div className="text-sm text-altar-100">{g.target ? `raised of ${money(g.target)}` : 'raised · no target set'}</div>
+        </div>
+        {g.target && (
+          <>
+            <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-white/15">
+              <div className="h-full rounded-full bg-flame-400" style={{ width: `${pct}%` }} />
+            </div>
+            <div className="mt-2 flex justify-between text-xs text-altar-100">
+              <span>{Math.round(pct)}% raised</span>
+              <span className="font-bold text-white">{money(g.remaining)} still needed</span>
+            </div>
+          </>
+        )}
+      </div>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {[
+          ['Gifts in hand', g.gifts_total],
+          ['Pledged', g.pledged],
+          ['Pledges paid', g.pledge_paid],
+          ['Still owed on pledges', g.owed],
+        ].map(([k, v]) => (
+          <div key={k} className="rounded-2xl bg-linen p-3">
+            <div className="text-[11px] font-semibold uppercase text-ink-500">{k}</div>
+            <div className="num mt-1 font-semibold text-ink-900">{money(v)}</div>
+          </div>
+        ))}
+      </div>
+      {g.by_branch.length > 1 && (
+        <div className="rounded-2xl border border-ink-100">
+          {g.by_branch.map((b) => (
+            <div key={b.branch_id} className="flex items-center justify-between gap-3 border-b border-ink-100 px-4 py-2.5 text-sm last:border-0">
+              <BranchTag id={b.branch_id} short={false} />
+              <div className="text-right">
+                <div className="num font-semibold text-ink-900">{money(b.raised)}</div>
+                <div className="num text-xs text-ink-500">{money(b.pledged)} pledged</div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      {g.can_record && (
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" onClick={() => setAdding('gift')}>
+            Record a gift
+          </Button>
+          <Button size="sm" variant="secondary" onClick={() => setAdding('pledge')}>
+            Record a pledge
+          </Button>
+        </div>
+      )}
+      <div>
+        <h4 className="mb-2 text-sm font-semibold text-ink-900">Pledges</h4>
+        {!g.pledges.length ? (
+          <p className="text-sm text-ink-500">No pledges yet.</p>
+        ) : (
+          <ul className="divide-y divide-ink-100 rounded-2xl border border-ink-100">
+            {g.pledges.map((p) => (
+              <li key={p.id}>
+                <button onClick={() => setPledge(p.id)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm hover:bg-ink-50">
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate font-semibold text-ink-900">{p.member_name}</div>
+                    <div className="num text-xs text-ink-500">
+                      {money(p.paid)} paid of {money(p.amount)}
+                    </div>
+                  </div>
+                  <PledgeStatus status={p.status} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      {g.gifts.length > 0 && (
+        <div>
+          <h4 className="mb-2 text-sm font-semibold text-ink-900">Gifts</h4>
+          <ul className="divide-y divide-ink-100 rounded-2xl border border-ink-100">
+            {g.gifts.slice(0, 8).map((x) => (
+              <li key={x.id} className="flex items-center gap-3 px-4 py-2.5 text-sm">
+                <span className="min-w-0 flex-1 truncate">{x.contributor}</span>
+                <span className="num text-xs text-ink-500">{x.reference || 'Cash'}</span>
+                <span className="num w-28 text-right font-semibold">{money(x.amount)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {adding === 'gift' && <EventGift event={event} onClose={() => setAdding(null)} />}
+      {adding === 'pledge' && <EventPledge event={event} onClose={() => setAdding(null)} />}
+      {current && <PledgeDetail pledge={current} onClose={() => setPledge(null)} canWrite={g.can_record} />}
+    </div>
+  )
+}
+
+function EventGift({ event, onClose }) {
+  const { data: members } = useApi(() => Members.list({ status: 'Active' }), [])
+  const f = useServerForm(
+    { member_id: '', contributor: '', amount: '', date: format(today(), 'yyyy-MM-dd'), method: 'mpesa', reference: '' },
+    (body) => Events.gift(event.id, body),
+    (c) => `${money(c.amount)} from ${c.contributor} recorded`,
+    onClose,
+  )
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title="Record a gift"
+      subtitle={`For ${event.title}`}
+      width="max-w-xl"
+      footer={
+        <Button onClick={f.submit} loading={f.busy}>
+          Save gift
+        </Button>
+      }
+    >
+      <form onSubmit={f.submit} className="space-y-4">
+        <Field label="Member (optional)">
+          <MemberPicker members={members || []} value={f.watch('member_id')} onChange={(id) => f.setValue('member_id', id)} />
+        </Field>
+        <Field label="Or name of giver / group" hint="e.g. Women’s Fellowship, Well-wisher">
+          <Input {...f.register('contributor')} />
+        </Field>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Amount (KSh)" error={f.err('amount')}>
+            <Input type="number" min="1" className="num" {...f.register('amount', { required: 'Enter amount' })} error={f.err('amount')} />
+          </Field>
+          <Field label="Date">
+            <Input type="date" {...f.register('date')} />
+          </Field>
+        </div>
+        <PaymentFields {...f} />
+        <ErrorNote>{f.serverError}</ErrorNote>
+      </form>
+    </Modal>
+  )
+}
+
+function EventPledge({ event, onClose }) {
+  const { data: members } = useApi(() => Members.list({ status: 'Active' }), [])
+  const f = useServerForm(
+    { member_id: '', amount: '', due_date: event.starts_on, notes: '' },
+    (body) => Events.pledge(event.id, body),
+    (p) => `${p.member_name} pledged ${money(p.amount)}`,
+    onClose,
+  )
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title="Record a pledge"
+      subtitle={`For ${event.title}`}
+      width="max-w-xl"
+      footer={
+        <Button onClick={f.submit} loading={f.busy}>
+          Save pledge
+        </Button>
+      }
+    >
+      <form onSubmit={f.submit} className="space-y-4">
+        <Field label="Member" error={f.err('member_id')}>
+          <MemberPicker members={members || []} value={f.watch('member_id')} onChange={(id) => f.setValue('member_id', id)} error={f.err('member_id')} />
+        </Field>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Amount pledged (KSh)" error={f.err('amount')}>
+            <Input type="number" min="1" className="num" {...f.register('amount', { required: 'Enter amount' })} error={f.err('amount')} />
+          </Field>
+          <Field label="To be paid by" error={f.err('due_date')}>
+            <Input type="date" {...f.register('due_date', { required: 'Set the date' })} error={f.err('due_date')} />
+          </Field>
+        </div>
+        <Field label="Notes">
+          <Input {...f.register('notes')} />
+        </Field>
+        <ErrorNote>{f.serverError}</ErrorNote>
+      </form>
     </Modal>
   )
 }
