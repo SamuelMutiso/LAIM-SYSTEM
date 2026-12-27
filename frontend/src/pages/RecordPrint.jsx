@@ -159,6 +159,7 @@ function FormCopy({ r, spec }) {
         </div>
         {spec.needs_bishop && <Seal r={r} />}
       </section>
+      <footer className="mt-6 border-t border-ink-200 pt-2 text-[9.5px] text-ink-500">“The fire shall ever be burning upon the altar; it shall never go out.” — Leviticus 6:13</footer>
     </article>
   )
 }
