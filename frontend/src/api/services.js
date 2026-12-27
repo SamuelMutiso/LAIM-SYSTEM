@@ -88,6 +88,9 @@ export const Events = {
 }
 
 export const Ceremonies = {
+  specs: () => get('/forms/specs'),
+  counts: (params) => get('/ceremonies/counts', params),
+  one: (id) => get(`/ceremonies/${id}`),
   list: (params) => get('/ceremonies', params),
   create: (body) => post('/ceremonies', body),
   update: (id, body) => put(`/ceremonies/${id}`, body),

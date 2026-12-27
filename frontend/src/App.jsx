@@ -20,6 +20,7 @@ import CalendarPage from './pages/Calendar'
 import Forms from './pages/Forms'
 import Ceremonies from './pages/Ceremonies'
 import PublicForm from './pages/PublicForm'
+import RecordPrint from './pages/RecordPrint'
 import Accounts from './pages/Accounts'
 import Audit from './pages/Audit'
 import Reports from './pages/Reports'
@@ -81,6 +82,7 @@ export default function App() {
       <Routes>
         <Route path="/login" element={<Login />} />
         <Route path="/f/:token" element={<PublicForm />} />
+        <Route path="/records/:id/print" element={<Guard roles={OFFICE}><RecordPrint /></Guard>} />
         <Route
           element={
             <Guard>

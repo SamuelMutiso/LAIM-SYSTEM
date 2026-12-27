@@ -388,6 +388,9 @@ class FormLink(db.Model):
     expires_at = db.Column(db.DateTime(timezone=True), nullable=False)
     active = db.Column(db.Boolean, nullable=False, default=True)
     submissions = db.Column(db.Integer, nullable=False, default=0)
+    single_use = db.Column(db.Boolean, nullable=False, default=True, server_default=db.true())
+    used_at = db.Column(db.DateTime(timezone=True))
+    label = db.Column(db.String(120), nullable=False, default="", server_default="")
     created_by_name = db.Column(db.String(160), nullable=False, default="")
     created_at = db.Column(db.DateTime(timezone=True), default=utcnow, nullable=False)
 

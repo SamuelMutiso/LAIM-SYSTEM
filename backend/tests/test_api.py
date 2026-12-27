@@ -645,39 +645,56 @@ def test_event_dates_to_be_confirmed_and_speakers(client):
     assert client.get(f"/api/events/{made['id']}/giving", headers=bishop).json["raised"] == 1000
 
 
-def test_dedications_baptisms_and_parent_links(client):
+def test_forms_records_and_one_time_links(client):
     hq, bishop, pastor2, cell = login(client, "sec@t"), login(client, "bishop@t"), login(client, "pastor2@t"), login(client, "cell@t")
-    child = {"kind": "dedication", "name": "Baby Grace Wanjiru", "birth_date": "2026-10-02", "gender": "F", "father_name": "John Kamau", "father_phone": "0712 345678", "mother_name": "Mary Wanjiru", "ceremony_date": "2026-12-27", "minister": "Bishop"}
+    specs = client.get("/api/forms/specs", headers=hq).json
+    assert set(specs) == {"dedication", "baptism", "marriage", "new_member", "new_believer", "transfer", "visitor"}
+    assert client.get("/api/forms/specs", headers=cell).status_code == 403
+    child = {"kind": "dedication", "name": "Baby Grace Wanjiru", "birth_date": "2026-10-02", "gender": "F", "father_name": "John Kamau", "father_phone": "0712 345678", "father_member": "LAIM HQ", "mother_name": "Mary Wanjiru", "ceremony_date": "2026-12-27", "minister": "Bishop"}
     made = client.post("/api/ceremonies", json=child, headers=hq)
-    assert made.status_code == 201 and made.json["status"] == "done" and made.json["father_name"] == "John Kamau"
-    assert client.post("/api/ceremonies", json={**child, "father_name": "", "mother_name": ""}, headers=hq).json["field"] == "father_name"
-    assert client.post("/api/ceremonies", json={**child, "father_phone": "abc"}, headers=hq).json["field"] == "father_phone"
-    assert client.post("/api/ceremonies", json={**child, "birth_date": "2099-01-01"}, headers=hq).json["field"] == "birth_date"
-    assert client.post("/api/ceremonies", json={"kind": "baptism", "name": "Peter Otieno"}, headers=hq).json["field"] == "phone"
+    assert made.status_code == 201 and made.json["status"] == "done" and made.json["answers"]["father_name"] == "John Kamau"
+    for bad, field in (({"father_name": "", "mother_name": ""}, "father_name"), ({"father_phone": "abc"}, "father_phone"), ({"birth_date": "2099-01-01"}, "birth_date"), ({"gender": "X"}, "gender"), ({"father_member": "Nairobi"}, "father_member"), ({"name": ""}, "name")):
+        assert client.post("/api/ceremonies", json={**child, **bad}, headers=hq).json["field"] == field, field
+    assert client.post("/api/ceremonies", json={"kind": "party"}, headers=hq).json["field"] == "kind"
+    member = {"kind": "new_member", "first_name": "Ann", "surname": "Mumbi", "gender": "F", "phone": "0722 000111", "serve_in": ["Worship", "Hacking"], "single_parent": True}
+    assert client.post("/api/ceremonies", json=member, headers=hq).json["field"] == "consent"
+    m = client.post("/api/ceremonies", json={**member, "consent": True, "email": "ann@example.com"}, headers=hq).json
+    assert m["name"] == "Ann Mumbi" and m["answers"]["serve_in"] == ["Worship"] and m["answers"]["single_parent"] is True and m["status"] == "approved"
+    assert client.post("/api/ceremonies", json={**member, "consent": True, "email": "nope"}, headers=hq).json["field"] == "email"
+    wed = {"kind": "marriage", "groom_name": "Paul Otieno", "groom_phone": "0711 111111", "bride_name": "Faith Akinyi", "bride_phone": "0722 222222", "expected_guests": "200", "groom_status": ["Born again"]}
+    w = client.post("/api/ceremonies", json=wed, headers=hq).json
+    assert w["name"] == "Paul Otieno & Faith Akinyi" and w["phone"] == "0711 111111"
+    assert client.post("/api/ceremonies", json={**wed, "expected_guests": "lots"}, headers=hq).json["field"] == "expected_guests"
     for who in (pastor2, bishop, cell):
         assert client.post("/api/ceremonies", json=child, headers=who).status_code == 403
     assert client.get("/api/ceremonies", headers=cell).status_code == 403
-    assert client.post("/api/form-links", json={"kind": "dedication", "days": 99}, headers=hq).json["field"] == "days"
-    link = client.post("/api/form-links", json={"kind": "dedication", "days": 14}, headers=hq).json
-    assert link["live"] and len(link["token"]) >= 20
-    assert client.post("/api/form-links", json={"kind": "dedication"}, headers=pastor2).status_code == 403
-    pub = client.get(f"/api/public/forms/{link['token']}")
-    assert pub.status_code == 200 and pub.json["kind"] == "dedication" and "token" not in pub.json
-    online = {k: v for k, v in child.items() if k not in ("ceremony_date", "minister")}
-    sent = client.post(f"/api/public/forms/{link['token']}", json={**online, "name": "Baby David Mwangi", "ceremony_date": "2026-01-01", "certificate_no": "X1"})
-    assert sent.status_code == 201 and sent.json == {"ok": True}
-    assert client.post(f"/api/public/forms/{link['token']}", json={**online, "kind": "baptism"}).status_code == 422
-    assert client.post(f"/api/public/forms/{link['token']}", json={**online, "name": "Spam", "website": "http://spam"}).status_code == 201
+    assert client.post("/api/form-links", json={"kind": "marriage", "days": 99}, headers=hq).json["field"] == "days"
+    one = client.post("/api/form-links", json={"kind": "marriage", "days": 7, "label": "Paul and Faith"}, headers=hq).json
+    assert one["single_use"] and one["live"] and one["label"] == "Paul and Faith"
+    pub = client.get(f"/api/public/forms/{one['token']}").json
+    assert pub["spec"]["kind"] == "marriage" and "office" not in pub["spec"] and pub["single_use"]
+    sneaky = {**{k: v for k, v in wed.items() if k != "kind"}, "kind": "dedication", "counselling": "fake", "ceremony_date": "2026-01-01", "approved_by": "me"}
+    assert client.post(f"/api/public/forms/{one['token']}", json=sneaky).status_code == 201
+    again = client.get(f"/api/public/forms/{one['token']}")
+    assert again.status_code == 410 and "already been sent" in again.json["message"]
+    assert client.post(f"/api/public/forms/{one['token']}", json=sneaky).status_code == 410
+    rec = next(r for r in client.get("/api/ceremonies?kind=marriage", headers=hq).json if r["status"] == "new")
+    assert rec["kind"] == "marriage" and rec["answers"].get("counselling", "") == "" and rec["answers"]["approved_by"] == "" and rec["answers"]["ceremony_date"] == ""
+    assert client.get("/api/form-links", headers=hq).json[0]["state"] == "used"
+    open_link = client.post("/api/form-links", json={"kind": "visitor", "days": 1, "single_use": False}, headers=hq).json
+    for n in range(3):
+        assert client.post(f"/api/public/forms/{open_link['token']}", json={"name": f"Visitor {n}", "would_like": ["Prayer"]}).status_code == 201
+    assert client.post(f"/api/public/forms/{open_link['token']}", json={"name": "Spam", "website": "x"}).status_code == 201
+    visitors = client.get("/api/ceremonies?kind=visitor", headers=hq).json
+    assert sorted(v["name"] for v in visitors) == ["Visitor 0", "Visitor 1", "Visitor 2"]
+    counts = client.get("/api/ceremonies/counts", headers=bishop).json
+    assert counts["visitor"] == {"new": 3, "total": 3} and counts["marriage"]["new"] == 1
+    ok = client.put(f"/api/ceremonies/{rec['id']}", json={**rec["answers"], "approved_by": "Pastor", "counselling": "3 sessions"}, headers=hq).json
+    assert ok["status"] == "approved" and ok["answers"]["counselling"] == "3 sessions"
+    assert client.get(f"/api/ceremonies/{rec['id']}", headers=bishop).status_code == 200
+    assert client.get(f"/api/ceremonies/{rec['id']}", headers=pastor2).status_code == 404
+    assert client.get("/api/ceremonies", headers=pastor2).json == []
+    assert client.post(f"/api/form-links/{open_link['id']}/stop", headers=hq).json["state"] == "stopped"
+    assert client.get(f"/api/public/forms/{open_link['token']}").status_code == 404
     assert client.get("/api/public/forms/not-a-real-token").status_code == 404
-    rows = client.get("/api/ceremonies?kind=dedication", headers=hq).json
-    new = next(r for r in rows if r["name"] == "Baby David Mwangi")
-    assert (new["status"], new["source"], new["ceremony_date"], new["certificate_no"]) == ("new", "online", None, "")
-    assert "Spam" not in [r["name"] for r in rows]
-    ok = client.put(f"/api/ceremonies/{new['id']}", json={**online, "name": "Baby David Mwangi", "approved_by": "Pastor"}, headers=hq).json
-    assert ok["status"] == "approved"
-    assert [r["name"] for r in client.get("/api/ceremonies", headers=pastor2).json] == []
-    assert len(client.get("/api/ceremonies", headers=bishop).json) == 2
-    assert client.post(f"/api/form-links/{link['id']}/stop", headers=hq).json["live"] is False
-    assert client.get(f"/api/public/forms/{link['token']}").status_code == 404
-    assert client.post(f"/api/public/forms/{link['token']}", json=online).status_code == 404
-    assert client.delete(f"/api/ceremonies/{new['id']}", headers=hq).status_code == 200
+    assert client.delete(f"/api/ceremonies/{rec['id']}", headers=hq).status_code == 200
