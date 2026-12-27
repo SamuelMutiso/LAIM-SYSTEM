@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
-import { Eraser, PenLine } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Eraser, PenLine, RotateCcw } from 'lucide-react'
 import { Ceremonies as Api } from '../api/services'
 import { errorMessage } from '../api/client'
 import { useApi, useMutation } from '../app/hooks'
 import { Button, ErrorNote, Loading, Modal } from './ui'
+import { cx } from '../lib/utils'
 
-function Pad({ onChange }) {
+function Pad({ onChange, rubber, start }) {
   const canvas = useRef(null)
   const drawing = useRef(false)
   const last = useRef(null)
@@ -21,7 +22,17 @@ function Pad({ onChange }) {
     ctx.lineCap = 'round'
     ctx.lineJoin = 'round'
     ctx.strokeStyle = '#14213d'
-  }, [])
+    if (!start) return
+    const img = new Image()
+    img.onload = () => {
+      const scale = Math.min(1, (box.width - 24) / img.width, (box.height - 24) / img.height)
+      const w = img.width * scale
+      const h = img.height * scale
+      ctx.drawImage(img, (box.width - w) / 2, (box.height - h) / 2, w, h)
+      onChange(c)
+    }
+    img.src = start
+  }, [start, onChange])
 
   const point = (e) => {
     const box = canvas.current.getBoundingClientRect()
@@ -38,7 +49,8 @@ function Pad({ onChange }) {
     e.preventDefault()
     const ctx = canvas.current.getContext('2d')
     const p = point(e)
-    ctx.lineWidth = e.pointerType === 'pen' ? 1.4 + p.p * 2.6 : 2.6
+    ctx.globalCompositeOperation = rubber ? 'destination-out' : 'source-over'
+    ctx.lineWidth = rubber ? 18 : e.pointerType === 'pen' ? 1.4 + p.p * 2.6 : 2.6
     ctx.beginPath()
     ctx.moveTo(last.current.x, last.current.y)
     ctx.lineTo(p.x, p.y)
@@ -56,7 +68,7 @@ function Pad({ onChange }) {
       onPointerMove={move}
       onPointerUp={up}
       onPointerCancel={up}
-      className="h-48 w-full touch-none rounded-2xl border-2 border-dashed border-ink-300 bg-white"
+      className={cx('h-48 w-full touch-none rounded-2xl border-2 border-dashed bg-white', rubber ? 'cursor-cell border-flame-400' : 'border-ink-300')}
       style={{ touchAction: 'none' }}
     />
   )
@@ -94,11 +106,14 @@ export default function SignatureModal({ onClose }) {
   const { data, loading } = useApi(() => Api.mySignature(), [])
   const [canvas, setCanvas] = useState(null)
   const [redo, setRedo] = useState(false)
+  const [fixing, setFixing] = useState(false)
+  const [rubber, setRubber] = useState(false)
   const [round, setRound] = useState(0)
   const [problem, setProblem] = useState(null)
   const [save, busy] = useMutation((img) => Api.saveSignature(img), { success: 'Signature saved. It will go on every record you approve.' })
   const current = data?.signature
-  const drawing = !current || redo
+  const drawing = !current || redo || fixing
+  const changed = useCallback((c) => (setCanvas(c), setProblem(null)), [])
   const submit = async () => {
     setProblem(null)
     const img = canvas && trimmed(canvas)
@@ -117,8 +132,8 @@ export default function SignatureModal({ onClose }) {
       footer={
         drawing ? (
           <>
-            <Button variant="secondary" icon={Eraser} onClick={() => (setRound((n) => n + 1), setCanvas(null))}>
-              Clear
+            <Button variant="secondary" icon={RotateCcw} onClick={() => (setRound((n) => n + 1), setCanvas(null), setFixing(false), setRedo(true))}>
+              Clear all
             </Button>
             <Button onClick={submit} loading={busy}>
               Save signature
@@ -126,6 +141,9 @@ export default function SignatureModal({ onClose }) {
           </>
         ) : (
           <>
+            <Button variant="secondary" icon={Eraser} onClick={() => (setFixing(true), setRubber(true))}>
+              Fix with rubber
+            </Button>
             <Button variant="secondary" icon={PenLine} onClick={() => setRedo(true)}>
               Draw again
             </Button>
@@ -138,8 +156,23 @@ export default function SignatureModal({ onClose }) {
         <Loading rows={2} />
       ) : drawing ? (
         <div className="space-y-3">
-          <Pad key={round} onChange={(c) => (setCanvas(c), setProblem(null))} />
-          <p className="text-xs text-ink-500">Tip: turn the phone sideways for more room.</p>
+          <div className="grid grid-cols-2 gap-2 rounded-2xl bg-linen p-1">
+            {[
+              [false, 'Pen', PenLine],
+              [true, 'Rubber', Eraser],
+            ].map(([v, label, I]) => (
+              <button
+                key={label}
+                type="button"
+                onClick={() => setRubber(v)}
+                className={cx('inline-flex items-center justify-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold transition', rubber === v ? 'bg-white text-altar-800 shadow-sm' : 'text-ink-600')}
+              >
+                <I className="h-4 w-4" /> {label}
+              </button>
+            ))}
+          </div>
+          <Pad key={round} onChange={changed} rubber={rubber} start={fixing ? current : null} />
+          <p className="text-xs text-ink-500">{rubber ? 'Rub over the part you want to remove, then save.' : 'Tip: turn the phone sideways for more room.'}</p>
           <ErrorNote>{problem}</ErrorNote>
         </div>
       ) : (
