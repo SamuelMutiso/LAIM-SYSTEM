@@ -18,6 +18,8 @@ import Inventory from './pages/Inventory'
 import Activities from './pages/Activities'
 import CalendarPage from './pages/Calendar'
 import Forms from './pages/Forms'
+import Ceremonies from './pages/Ceremonies'
+import PublicForm from './pages/PublicForm'
 import Accounts from './pages/Accounts'
 import Audit from './pages/Audit'
 import Reports from './pages/Reports'
@@ -78,6 +80,7 @@ export default function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/login" element={<Login />} />
+        <Route path="/f/:token" element={<PublicForm />} />
         <Route
           element={
             <Guard>
@@ -100,6 +103,7 @@ export default function App() {
           <Route path="calendar" element={<CalendarPage />} />
           <Route path="inventory" element={<Guard roles={[...OFFICE, 'instruments']}><Inventory /></Guard>} />
           <Route path="forms" element={<Forms />} />
+          <Route path="records" element={<Guard roles={OFFICE}><Ceremonies /></Guard>} />
           <Route path="audit" element={<Guard roles={['bishop', 'admin']}><Audit /></Guard>} />
           <Route path="accounts" element={<Guard roles={['admin']}><Accounts /></Guard>} />
         </Route>

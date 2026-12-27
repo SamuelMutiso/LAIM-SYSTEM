@@ -1,0 +1,40 @@
+export const CEREMONY = {
+  dedication: { title: 'Child dedication', plural: 'Child dedications', form: 'Child dedication request', pdf: 'child-dedication-request', done: 'Dedicated', who: 'Child' },
+  baptism: { title: 'Water baptism', plural: 'Water baptisms', form: 'Water baptism application', pdf: 'water-baptism-application', done: 'Baptised', who: 'Candidate' },
+}
+
+export const MEMBER_OPTIONS = ['', 'Not a member', 'LAIM HQ', 'Korrompoi', 'Milimani', 'Matuu', 'Noonkopir']
+
+export const blankCeremony = (kind) => ({
+  kind,
+  name: '',
+  birth_date: '',
+  gender: '',
+  phone: '',
+  home_church: '',
+  place_of_birth: '',
+  name_meaning: '',
+  father_name: '',
+  father_phone: '',
+  father_member: '',
+  mother_name: '',
+  mother_phone: '',
+  mother_member: '',
+  guardian_name: '',
+  guardian_relationship: '',
+  guardian_phone: '',
+  residence: '',
+  preferred_service: '',
+  born_again_on: '',
+  born_again_where: '',
+  testimony: '',
+  discipleship: '',
+  home_church_leader: '',
+  ceremony_date: '',
+  place: '',
+  minister: '',
+  approved_by: '',
+  certificate_no: '',
+  notes: '',
+  website: '',
+})

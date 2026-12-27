@@ -25,6 +25,9 @@ def _out(e, names):
         "branch": names.get(e.branch_id, ""),
         "all_branches": e.all_branches,
         "kind": e.kind,
+        "date_tbc": e.date_tbc,
+        "led_by": e.led_by,
+        "speakers": e.speakers,
         "target": money(e.target) if e.target else None,
         "title": e.title,
         "starts_on": e.starts_on.isoformat(),
@@ -48,21 +51,24 @@ def _date(raw):
 
 
 def _overlapping(starts, ends, skip_id):
-    q = ChurchEvent.query.filter(ChurchEvent.starts_on <= ends, ChurchEvent.ends_on >= starts)
+    q = ChurchEvent.query.filter(ChurchEvent.starts_on <= ends, ChurchEvent.ends_on >= starts, ChurchEvent.date_tbc.is_(False))
     return q.filter(ChurchEvent.id != skip_id) if skip_id else q
 
 
 def _check(user, data, skip_id=None):
+    if data["kind"] == "main":
+        data["all_branches"] = True
+    if data["all_branches"] and user.branch_id != HQ_BRANCH_ID:
+        raise ApiError(403, "Only the HQ secretary can set main events or events for all branches.")
+    if data["date_tbc"]:
+        first = data["starts_on"].replace(day=1)
+        return first, first
     starts = data["starts_on"]
     ends = data["ends_on"] or starts
     if ends < starts:
         raise ApiError(422, "The last day can't be before the first day.", "ends_on")
     if (ends - starts).days > 30:
         raise ApiError(422, "An event can last at most 31 days.", "ends_on")
-    if data["kind"] == "main":
-        data["all_branches"] = True
-    if data["all_branches"] and user.branch_id != HQ_BRANCH_ID:
-        raise ApiError(403, "Only the HQ secretary can set main events or events for all branches.")
     names = _names()
     clash = _overlapping(starts, ends, skip_id)
     hq = clash.filter(ChurchEvent.all_branches.is_(True)).order_by(ChurchEvent.starts_on).first()
@@ -93,6 +99,8 @@ def _fill(e, data, starts, ends):
     e.all_branches = data["all_branches"]
     e.kind = data["kind"]
     e.target = data["target"]
+    e.date_tbc = data["date_tbc"]
+    e.led_by, e.speakers = data["led_by"].strip(), data["speakers"].strip()
 
 
 @api.get("/events")
@@ -120,7 +128,7 @@ def create_event(user):
     e = ChurchEvent(branch_id=user.branch_id, created_by_id=user.id, created_by_name=user.name)
     _fill(e, data, starts, ends)
     db.session.add(e)
-    audit(user, "Added " + KINDS[e.kind], f"{e.title} · {_day(starts)}" + (" · all branches" if e.all_branches else ""))
+    audit(user, "Added " + KINDS[e.kind], f"{e.title} · " + (f"{starts:%B %Y}, dates to be confirmed" if e.date_tbc else _day(starts)) + (" · all branches" if e.all_branches else ""))
     db.session.commit()
     return jsonify(_out(e, _names())), 201
 

@@ -87,6 +87,21 @@ export const Events = {
   pledge: (id, body) => post(`/events/${id}/pledges`, body),
 }
 
+export const Ceremonies = {
+  list: (params) => get('/ceremonies', params),
+  create: (body) => post('/ceremonies', body),
+  update: (id, body) => put(`/ceremonies/${id}`, body),
+  remove: (id) => del(`/ceremonies/${id}`),
+  links: () => get('/form-links'),
+  makeLink: (body) => post('/form-links', body),
+  stopLink: (id) => post(`/form-links/${id}/stop`),
+}
+
+export const PublicForms = {
+  open: (token) => get(`/public/forms/${token}`),
+  send: (token, body) => post(`/public/forms/${token}`, body),
+}
+
 export const Audit = { list: () => get('/audit') }
 
 export const Departments = {

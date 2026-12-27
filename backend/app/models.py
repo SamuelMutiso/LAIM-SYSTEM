@@ -366,6 +366,9 @@ class ChurchEvent(TimestampMixin, db.Model):
     all_branches = db.Column(db.Boolean, nullable=False, default=False)
     kind = db.Column(db.String(20), nullable=False, default="event", server_default="event")
     target = db.Column(db.Numeric(12, 2))
+    date_tbc = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
+    led_by = db.Column(db.String(160), nullable=False, default="", server_default="")
+    speakers = db.Column(db.Text, nullable=False, default="", server_default="")
     title = db.Column(db.String(160), nullable=False)
     starts_on = db.Column(db.Date, nullable=False, index=True)
     ends_on = db.Column(db.Date, nullable=False, index=True)
@@ -373,4 +376,40 @@ class ChurchEvent(TimestampMixin, db.Model):
     venue = db.Column(db.String(160), nullable=False, default="")
     details = db.Column(db.Text, nullable=False, default="")
     created_by_id = db.Column(db.Integer, db.ForeignKey("users.id"))
+    created_by_name = db.Column(db.String(160), nullable=False, default="")
+
+
+class FormLink(db.Model):
+    __tablename__ = "form_links"
+    id = db.Column(db.Integer, primary_key=True)
+    token = db.Column(db.String(40), nullable=False, unique=True, index=True)
+    branch_id = db.Column(db.Integer, db.ForeignKey("branches.id"), nullable=False, index=True)
+    kind = db.Column(db.String(20), nullable=False)
+    expires_at = db.Column(db.DateTime(timezone=True), nullable=False)
+    active = db.Column(db.Boolean, nullable=False, default=True)
+    submissions = db.Column(db.Integer, nullable=False, default=0)
+    created_by_name = db.Column(db.String(160), nullable=False, default="")
+    created_at = db.Column(db.DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class Ceremony(TimestampMixin, db.Model):
+    __tablename__ = "ceremonies"
+    id = db.Column(db.Integer, primary_key=True)
+    branch_id = db.Column(db.Integer, db.ForeignKey("branches.id"), nullable=False, index=True)
+    kind = db.Column(db.String(20), nullable=False, index=True)
+    source = db.Column(db.String(10), nullable=False, default="office")
+    reviewed = db.Column(db.Boolean, nullable=False, default=True)
+    link_id = db.Column(db.Integer, db.ForeignKey("form_links.id"))
+    name = db.Column(db.String(160), nullable=False)
+    birth_date = db.Column(db.Date)
+    gender = db.Column(db.String(1), nullable=False, default="")
+    phone = db.Column(db.String(20), nullable=False, default="")
+    home_church = db.Column(db.String(120), nullable=False, default="")
+    details = db.Column(db.JSON, nullable=False, default=dict)
+    ceremony_date = db.Column(db.Date, index=True)
+    place = db.Column(db.String(160), nullable=False, default="")
+    minister = db.Column(db.String(160), nullable=False, default="")
+    approved_by = db.Column(db.String(160), nullable=False, default="")
+    certificate_no = db.Column(db.String(40), nullable=False, default="")
+    notes = db.Column(db.Text, nullable=False, default="")
     created_by_name = db.Column(db.String(160), nullable=False, default="")

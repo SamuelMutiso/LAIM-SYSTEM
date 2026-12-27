@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   BookOpenText,
+  Baby,
   Boxes,
   CalendarDays,
   CalendarHeart,
@@ -70,6 +71,7 @@ const NAV = [
     items: [
       { to: '/calendar', label: 'Calendar', icon: CalendarHeart, roles: ['bishop', 'pastor', 'secretary', 'cell_leader', 'dept_leader', 'admin', 'instruments'] },
       { to: '/activities', label: 'Activities', icon: CalendarDays, roles: ['bishop', 'pastor', 'secretary', 'cell_leader', 'dept_leader', 'admin', 'instruments'] },
+      { to: '/records', label: 'Dedications & baptisms', icon: Baby, roles: ['bishop', 'pastor', 'secretary'] },
       { to: '/inventory', label: 'Inventory', icon: Boxes, roles: ['bishop', 'pastor', 'secretary', 'instruments'] },
       { to: '/forms', label: 'Forms', icon: ClipboardList, roles: ['bishop', 'pastor', 'secretary', 'cell_leader', 'dept_leader', 'admin', 'instruments'] },
       { to: '/audit', label: 'Audit Log', icon: ScrollText, roles: ['bishop', 'admin'] },

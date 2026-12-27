@@ -179,12 +179,83 @@ class EventIn(Base):
     details = fields.Str(load_default="", validate=validate.Length(max=2000))
     all_branches = fields.Bool(load_default=False)
     kind = fields.Str(load_default="event", validate=validate.OneOf(["event", "main", "crusade"], error="Choose the type of event."))
+    date_tbc = fields.Bool(load_default=False)
+    led_by = fields.Str(load_default="", validate=validate.Length(max=160))
+    speakers = fields.Str(load_default="", validate=validate.Length(max=1000))
     target = fields.Decimal(load_default=None, allow_none=True, places=2, validate=validate.Range(min=Decimal("1"), max=Decimal("9999999999"), error="Enter an amount greater than zero."))
     confirm = fields.Bool(load_default=False)
 
     @pre_load
     def clean(self, data, **_):
         return _blank_to_none(dict(data), ["ends_on", "target"])
+
+
+PHONE = re.compile(r"^\+?[0-9 ]{7,16}$")
+
+
+def _phone(value):
+    if value and not PHONE.match(value):
+        raise ValidationError("Enter a phone number like 0712 345678.")
+
+
+def _text(n):
+    return fields.Str(load_default="", validate=validate.Length(max=n))
+
+
+class CeremonyIn(Base):
+    kind = fields.Str(required=True, validate=validate.OneOf(["dedication", "baptism"], error="Choose dedication or baptism."))
+    name = fields.Str(required=True, validate=validate.Length(min=3, max=160, error="Enter the full name."))
+    birth_date = fields.Date(load_default=None, allow_none=True)
+    gender = fields.Str(load_default="", validate=validate.OneOf(["", "M", "F"]))
+    phone = fields.Str(load_default="", validate=_phone)
+    home_church = _text(120)
+    place_of_birth = _text(120)
+    name_meaning = _text(300)
+    father_name = _text(160)
+    father_phone = fields.Str(load_default="", validate=_phone)
+    father_member = _text(60)
+    mother_name = _text(160)
+    mother_phone = fields.Str(load_default="", validate=_phone)
+    mother_member = _text(60)
+    guardian_name = _text(160)
+    guardian_relationship = _text(60)
+    guardian_phone = fields.Str(load_default="", validate=_phone)
+    residence = _text(160)
+    preferred_service = _text(120)
+    born_again_on = _text(40)
+    born_again_where = _text(160)
+    testimony = _text(2000)
+    discipleship = fields.Str(load_default="", validate=validate.OneOf(["", "Completed", "Attending", "Not yet"]))
+    home_church_leader = _text(160)
+    ceremony_date = fields.Date(load_default=None, allow_none=True)
+    place = _text(160)
+    minister = _text(160)
+    approved_by = _text(160)
+    certificate_no = _text(40)
+    notes = _text(2000)
+    website = _text(200)
+
+    @pre_load
+    def clean(self, data, **_):
+        data = dict(data)
+        for k, v in list(data.items()):
+            if isinstance(v, str):
+                data[k] = v.strip()
+        return _blank_to_none(data, ["birth_date", "ceremony_date"])
+
+    @validates_schema
+    def check(self, data, **_):
+        from datetime import date as _date
+
+        if data.get("birth_date") and data["birth_date"] > _date.today():
+            raise ValidationError("The date of birth can't be in the future.", "birth_date")
+        if data["kind"] == "dedication":
+            if not (data.get("father_name") or data.get("mother_name") or data.get("guardian_name")):
+                raise ValidationError("Enter at least one parent or guardian.", "father_name")
+            if not (data.get("father_phone") or data.get("mother_phone") or data.get("guardian_phone")):
+                raise ValidationError("Enter at least one phone number for a parent or guardian.", "father_phone")
+        elif not data.get("phone"):
+            raise ValidationError("Enter a phone number.", "phone")
 
 
 class EventPledgeIn(Base):

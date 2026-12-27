@@ -7,7 +7,7 @@ import { useApi } from '../app/hooks'
 import { selectBranchParam } from '../app/store'
 import { Card } from './ui'
 import EventBadge from './EventBadge'
-import { countdown, dateTone, monthTone, whenText } from '../lib/events'
+import { countdown, dateTone, dayLabel, monthTone, whenText } from '../lib/events'
 import { cx, money, today } from '../lib/utils'
 
 export default function ComingUp({ className }) {
@@ -36,7 +36,7 @@ export default function ComingUp({ className }) {
             <div className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-flame-400 text-center leading-none text-altar-900">
               <div>
                 <div className="text-[10px] font-bold uppercase">{format(parseISO(e.starts_on), 'MMM')}</div>
-                <div className="font-display text-xl font-bold">{format(parseISO(e.starts_on), 'd')}</div>
+                <div className={cx('font-display font-bold', e.date_tbc ? 'text-sm' : 'text-xl')}>{dayLabel(e)}</div>
               </div>
             </div>
             <div className="min-w-0 flex-1">
@@ -59,7 +59,7 @@ export default function ComingUp({ className }) {
             <div className={cx('grid h-12 w-12 shrink-0 place-items-center rounded-xl text-center leading-none', dateTone(e))}>
               <div>
                 <div className={cx('text-[10px] font-bold uppercase', monthTone(e))}>{format(parseISO(e.starts_on), 'MMM')}</div>
-                <div className="font-display text-lg font-bold">{format(parseISO(e.starts_on), 'd')}</div>
+                <div className={cx('font-display font-bold', e.date_tbc ? 'text-xs' : 'text-lg')}>{dayLabel(e)}</div>
               </div>
             </div>
             <div className="min-w-0 flex-1">

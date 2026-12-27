@@ -3,7 +3,7 @@ import { useSelector } from 'react-redux'
 import { useSearchParams } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { addMonths, eachDayOfInterval, endOfMonth, endOfWeek, format, isSameDay, isSameMonth, parseISO, startOfMonth, startOfWeek } from 'date-fns'
-import { AlertTriangle, CalendarDays, ChevronLeft, ChevronRight, Clock, MapPin, Pencil, Plus, Trash2 } from 'lucide-react'
+import { AlertTriangle, CalendarDays, ChevronLeft, ChevronRight, Clock, MapPin, Mic2, Pencil, Plus, Trash2, UserRound } from 'lucide-react'
 import { Events, Members } from '../api/services'
 import { errorField, errorMessage } from '../api/client'
 import { useApi, useMutation } from '../app/hooks'
@@ -13,7 +13,7 @@ import ComingUp from '../components/ComingUp'
 import EventBadge from '../components/EventBadge'
 import { PaymentFields, PledgeDetail } from './Pledges'
 import { useServerForm } from '../app/useServerForm'
-import { KINDS, countdown, dateTone, monthTone, onDay, whenText } from '../lib/events'
+import { KINDS, countdown, dateTone, dayLabel, monthTone, onDay, whenText } from '../lib/events'
 import { cx, money, today } from '../lib/utils'
 
 const HQ = 1
@@ -217,7 +217,7 @@ function EventList({ events, onOpen, empty }) {
             <div className={cx('grid h-14 w-14 shrink-0 place-items-center rounded-2xl text-center leading-none', dateTone(e))}>
               <div>
                 <div className={cx('text-[10px] font-bold uppercase', monthTone(e))}>{format(parseISO(e.starts_on), 'MMM')}</div>
-                <div className="font-display text-xl font-bold">{format(parseISO(e.starts_on), 'd')}</div>
+                <div className={cx('font-display font-bold', e.date_tbc ? 'text-sm' : 'text-xl')}>{dayLabel(e)}</div>
               </div>
             </div>
             <div className="min-w-0 flex-1">
@@ -292,6 +292,19 @@ function EventDetail({ event: e, user, onClose, onEdit }) {
             <MapPin className="h-4 w-4 text-ink-400" /> {e.venue}
           </div>
         )}
+        {e.led_by && (
+          <div className="flex items-center gap-2">
+            <UserRound className="h-4 w-4 text-ink-400" /> Led by <b>{e.led_by}</b>
+          </div>
+        )}
+        {e.speakers && (
+          <div className="flex items-start gap-2">
+            <Mic2 className="mt-0.5 h-4 w-4 shrink-0 text-ink-400" />
+            <span>
+              Guest speakers and ministers: <b>{e.speakers}</b>
+            </span>
+          </div>
+        )}
         {e.details && <p className="whitespace-pre-line rounded-xl bg-linen p-3.5">{e.details}</p>}
         {e.created_by && <p className="text-xs text-ink-400">Added by {e.created_by}</p>}
       </div>
@@ -313,6 +326,10 @@ function EventForm({ event, user, onClose }) {
       venue: event.venue || '',
       details: event.details || '',
       all_branches: !!event.all_branches,
+      date_tbc: !!event.date_tbc,
+      month: event.starts_on ? event.starts_on.slice(0, 7) : '',
+      led_by: event.led_by || '',
+      speakers: event.speakers || '',
     },
   })
   const [serverError, setServerError] = useState(null)
@@ -321,11 +338,14 @@ function EventForm({ event, user, onClose }) {
   const err = (k) => formState.errors[k]?.message
   const everyone = watch('all_branches')
   const kind = watch('kind')
+  const tbc = watch('date_tbc')
   const hq = user.branch_id === HQ
   const submit = (confirm) =>
     handleSubmit(async (body) => {
       setServerError(null)
-      const { error } = await save({ ...body, all_branches: body.kind === 'main' || (body.kind === 'event' && body.all_branches), confirm })
+      const { month, ...rest } = body
+      const dates = rest.date_tbc ? { starts_on: month ? `${month}-01` : '', ends_on: '' } : {}
+      const { error } = await save({ ...rest, ...dates, all_branches: rest.kind === 'main' || (rest.kind === 'event' && rest.all_branches), confirm })
       if (!error) return onClose()
       const found = error.response?.data?.clashes
       if (found) return setClashes({ list: found, message: errorMessage(error) })
@@ -399,20 +419,38 @@ function EventForm({ event, user, onClose }) {
           <Field label="Event" error={err('title')}>
             <Input {...register('title', { required: 'Give the event a name' })} error={err('title')} placeholder="e.g. Passover Convention" />
           </Field>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="First day" error={err('starts_on')}>
-              <Input type="date" {...register('starts_on', { required: 'Choose the date' })} error={err('starts_on')} />
+          <label className="flex items-center gap-2.5 text-sm text-ink-700">
+            <input type="checkbox" className="h-4 w-4 accent-altar-600" {...register('date_tbc')} />
+            Dates not confirmed yet — I only know the month
+          </label>
+          {tbc ? (
+            <Field label="Month" error={err('starts_on')} hint="Change it to the exact dates once they are announced.">
+              <Input type="month" {...register('month', { required: 'Choose the month' })} error={err('starts_on')} />
             </Field>
-            <Field label="Last day" error={err('ends_on')} hint="Only if it runs for several days">
-              <Input type="date" {...register('ends_on')} error={err('ends_on')} />
-            </Field>
-          </div>
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="First day" error={err('starts_on')}>
+                <Input type="date" {...register('starts_on', { required: 'Choose the date' })} error={err('starts_on')} />
+              </Field>
+              <Field label="Last day" error={err('ends_on')} hint="Only if it runs for several days">
+                <Input type="date" {...register('ends_on')} error={err('ends_on')} />
+              </Field>
+            </div>
+          )}
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Time">
               <Input {...register('time')} placeholder="e.g. 9:00 AM – 1:00 PM" />
             </Field>
             <Field label="Venue">
               <Input {...register('venue')} placeholder="e.g. LAIM HQ" />
+            </Field>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Led by" hint="e.g. Bishop, or the host pastor">
+              <Input {...register('led_by')} />
+            </Field>
+            <Field label="Guest speakers and ministers" hint="Separate names with commas">
+              <Input {...register('speakers')} />
             </Field>
           </div>
           <Field label="Money needed (KSh)" error={err('target')} hint="Optional. Lets everyone track gifts and pledges for this event.">
