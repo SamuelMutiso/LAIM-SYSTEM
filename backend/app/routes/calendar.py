@@ -7,7 +7,7 @@ from ..constants import HQ_BRANCH_ID
 from ..extensions import db
 from ..models import Branch, ChurchEvent, FundContribution, Member, Pledge
 from ..schemas import EventIn, EventPledgeIn, FundGiftIn, money, payment_out, pledge_out
-from ..security import ApiError, audit, claim_reference, login_required, require_write
+from ..security import ApiError, audit, claim_reference, login_required, release_reference, require_write
 from . import api
 from .people import OFFICE, load
 
@@ -196,7 +196,7 @@ def event_giving(user, eid):
             "remaining": money(max(e.target - raised, zero)) if e.target else None,
             "by_branch": [{"branch_id": b, "branch": names.get(b, ""), "raised": money(v[0]), "pledged": money(v[1])} for b, v in sorted(by_branch.items())],
             "pledges": sorted((pledge_out(p) for p in pledges if mine(p.branch_id)), key=lambda p: (-p["balance"], p["member_name"])),
-            "gifts": [{**payment_out(g), "contributor": g.contributor, "branch_id": g.branch_id} for g in gifts if mine(g.branch_id)],
+            "gifts": [_gift_out(g) for g in gifts if mine(g.branch_id)],
             "can_record": user.role == "secretary",
         }
     )
@@ -211,13 +211,65 @@ def event_gift(user, eid):
     m = db.session.get(Member, data["member_id"]) if data.get("member_id") else None
     if data.get("member_id") and (not m or m.branch_id != user.branch_id):
         raise ApiError(422, "Pick a member from your branch.", "member_id")
-    contributor = m.full_name if m else (data.get("contributor") or "Anonymous").strip()
+    contributor = m.full_name if m else (data.get("contributor") or "Cash").strip()
     claim_reference(data["method"], data["reference"], "event")
     g = FundContribution(project=e.title, event_id=e.id, date=data["date"], amount=data["amount"], method=data["method"], reference=data["reference"] if data["method"] != "cash" else "", member_id=m.id if m else None, contributor=contributor, branch_id=user.branch_id, recorded_by_id=user.id)
     db.session.add(g)
     audit(user, "Recorded event gift", f"{e.title} · {contributor} · KSh {data['amount']:,.0f}")
     db.session.commit()
-    return jsonify({**payment_out(g), "contributor": g.contributor, "branch_id": g.branch_id}), 201
+    return jsonify(_gift_out(g)), 201
+
+
+def _gift_out(g):
+    return {**payment_out(g), "contributor": g.contributor, "member_id": g.member_id, "branch_id": g.branch_id}
+
+
+@api.get("/funds")
+@login_required(*OFFICE)
+def list_funds(user):
+    q = ChurchEvent.query.filter(db.or_(ChurchEvent.target.isnot(None), ChurchEvent.id.in_(db.session.query(FundContribution.event_id)), ChurchEvent.id.in_(db.session.query(Pledge.event_id))))
+    if user.role != "bishop":
+        q = q.filter(db.or_(ChurchEvent.branch_id == user.branch_id, ChurchEvent.all_branches.is_(True), ChurchEvent.kind == "crusade"))
+    names = _names()
+    return jsonify([_out(e, names) for e in q.order_by(ChurchEvent.starts_on)])
+
+
+def _own_gift(user, eid, gid):
+    g = FundContribution.query.filter_by(id=gid, event_id=eid).first_or_404()
+    require_write(user, g.branch_id)
+    return g
+
+
+@api.put("/events/<int:eid>/gifts/<int:gid>")
+@login_required("secretary")
+def edit_event_gift(user, eid, gid):
+    g = _own_gift(user, eid, gid)
+    data = load(FundGiftIn)
+    m = db.session.get(Member, data["member_id"]) if data.get("member_id") else None
+    if data.get("member_id") and (not m or m.branch_id != user.branch_id):
+        raise ApiError(422, "Pick a member from your branch.", "member_id")
+    new_ref = data["reference"] if data["method"] != "cash" else ""
+    if new_ref != (g.reference or ""):
+        release_reference(g.reference)
+        claim_reference(data["method"], new_ref, "event")
+    before = g.amount
+    g.date, g.amount, g.method, g.reference = data["date"], data["amount"], data["method"], new_ref
+    g.member_id = m.id if m else None
+    g.contributor = m.full_name if m else (data.get("contributor") or "Cash").strip()
+    audit(user, "Edited event cash", f"{g.project} · KSh {before:,.0f} → KSh {g.amount:,.0f}")
+    db.session.commit()
+    return jsonify(_gift_out(g))
+
+
+@api.delete("/events/<int:eid>/gifts/<int:gid>")
+@login_required("secretary")
+def delete_event_gift(user, eid, gid):
+    g = _own_gift(user, eid, gid)
+    release_reference(g.reference)
+    audit(user, "Removed event cash", f"{g.project} · {g.contributor} · KSh {g.amount:,.0f}")
+    db.session.delete(g)
+    db.session.commit()
+    return jsonify(ok=True)
 
 
 @api.post("/events/<int:eid>/pledges")

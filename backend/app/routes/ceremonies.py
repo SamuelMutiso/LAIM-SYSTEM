@@ -5,8 +5,8 @@ from datetime import date, timedelta
 from flask import jsonify, request
 
 from ..extensions import db, limiter
-from ..forms_spec import COLUMNS, FORMS, OFFICE_COLUMNS, contact_of, fields_of, public_spec, title_of
-from ..models import AuditLog, Branch, Ceremony, FormLink, utcnow
+from ..forms_spec import COLUMNS, DONE, DONE_TO_OFFICE, FORMS, NO_BISHOP, OFFICE_COLUMNS, contact_of, fields_of, public_spec, title_of
+from ..models import AuditLog, Branch, Ceremony, FormLink, User, utcnow
 from ..security import ApiError, apply_scope, audit, login_required, require_write
 from . import api
 from .auth import _aware
@@ -18,9 +18,9 @@ NEEDS_PARENT = ("father_name", "mother_name", "guardian_name")
 PARENT_PHONES = ("father_phone", "mother_phone", "guardian_phone")
 
 
-def _clean(kind, body, office):
+def _clean(kind, body, office, done=False):
     out = {}
-    for fd in fields_of(kind, office):
+    for fd in fields_of(kind, office, done):
         key, t, raw = fd["key"], fd["type"], body.get(fd["key"])
         if t == "check":
             value = raw is True or raw in ("true", "on", "1")
@@ -73,9 +73,11 @@ def _answers(c):
 
 
 def _status(c):
-    if c.ceremony_date:
-        return "done"
-    return "approved" if c.reviewed else "new"
+    if not c.reviewed:
+        return "new"
+    if c.signed_at or c.kind in NO_BISHOP:
+        return "official"
+    return "waiting"
 
 
 def _out(c, names):
@@ -93,6 +95,9 @@ def _out(c, names):
         "answers": {**_answers(c), **office},
         "created_by": c.created_by_name,
         "created_at": _aware(c.created_at).isoformat(),
+        "signed_by": c.signed_by_name,
+        "signed_at": _aware(c.signed_at).isoformat() if c.signed_at else None,
+        "sign_code": c.sign_code or "",
     }
 
 
@@ -116,6 +121,10 @@ def _store(c, data, office):
         c.details = {k: v for k, v in details.items() if k not in {x["key"] for x in FORMS[c.kind]["office"]}}
 
 
+def _unsign(c):
+    c.signed_by_id, c.signed_by_name, c.signed_at, c.sign_code = None, "", None, None
+
+
 def _kind(raw):
     if raw not in FORMS:
         raise ApiError(422, "Choose the form.", "kind")
@@ -130,6 +139,7 @@ def _link_out(link):
         "kind": link.kind,
         "label": link.label,
         "single_use": link.single_use,
+        "already_done": link.already_done,
         "expires_at": _aware(link.expires_at).isoformat(),
         "used_at": _aware(link.used_at).isoformat() if link.used_at else None,
         "live": link.active and not expired,
@@ -160,13 +170,15 @@ def list_ceremonies(user):
 @login_required(*OFFICE)
 def ceremony_counts(user):
     q = apply_scope(Ceremony.query, Ceremony, user)
-    rows = q.with_entities(Ceremony.kind, Ceremony.reviewed, Ceremony.ceremony_date.is_(None), db.func.count()).group_by(Ceremony.kind, Ceremony.reviewed, Ceremony.ceremony_date.is_(None)).all()
-    out = {k: {"new": 0, "total": 0} for k in FORMS}
-    for kind, reviewed, no_date, n in rows:
+    rows = q.with_entities(Ceremony.kind, Ceremony.reviewed, Ceremony.signed_at.is_(None), db.func.count()).group_by(Ceremony.kind, Ceremony.reviewed, Ceremony.signed_at.is_(None)).all()
+    out = {k: {"new": 0, "waiting": 0, "total": 0} for k in FORMS}
+    for kind, reviewed, unsigned, n in rows:
         if kind in out:
             out[kind]["total"] += n
-            if not reviewed and no_date:
+            if not reviewed:
                 out[kind]["new"] += n
+            elif unsigned and kind not in NO_BISHOP:
+                out[kind]["waiting"] += n
     return jsonify(out)
 
 
@@ -180,7 +192,68 @@ def _visible(user, cid):
 @api.get("/ceremonies/<int:cid>")
 @login_required(*OFFICE)
 def get_ceremony(user, cid):
-    return jsonify(_out(_visible(user, cid), _names()))
+    c = _visible(user, cid)
+    signer = db.session.get(User, c.signed_by_id) if c.signed_by_id else None
+    return jsonify({**_out(c, _names()), "signature": signer.signature if signer and c.signed_at else None})
+
+
+@api.post("/ceremonies/<int:cid>/sign")
+@login_required("bishop")
+def sign_ceremony(user, cid):
+    c = db.get_or_404(Ceremony, cid)
+    if c.kind in NO_BISHOP:
+        raise ApiError(422, "This kind of form does not need the Bishop's approval.")
+    if not c.reviewed:
+        raise ApiError(422, "The branch secretary has to check this form first.")
+    if c.signed_at:
+        raise ApiError(409, "You have already approved this record.")
+    if not user.signature:
+        raise ApiError(422, "Save your signature first, then approve.")
+    c.signed_by_id, c.signed_by_name, c.signed_at = user.id, user.name, utcnow()
+    while True:
+        code = secrets.token_hex(4).upper()
+        code = f"{code[:4]}-{code[4:]}"
+        if not Ceremony.query.filter_by(sign_code=code).first():
+            break
+    c.sign_code = code
+    audit(user, f"Approved and signed {FORMS[c.kind]['short'].lower()}", c.name)
+    db.session.commit()
+    return jsonify(_out(c, _names()))
+
+
+@api.get("/me/signature")
+@login_required("bishop")
+def my_signature(user):
+    return jsonify(signature=user.signature)
+
+
+@api.put("/me/signature")
+@login_required("bishop")
+def save_signature(user):
+    image = (request.get_json(silent=True) or {}).get("signature") or ""
+    if not image.startswith("data:image/png;base64,") or not 200 < len(image) < 400_000:
+        raise ApiError(422, "Draw your signature, then save.")
+    user.signature = image
+    audit(user, "Saved signature", "")
+    db.session.commit()
+    return jsonify(signature=user.signature)
+
+
+@api.get("/public/verify/<code>")
+@limiter.limit("30 per minute")
+def verify_record(code):
+    c = Ceremony.query.filter_by(sign_code=str(code).strip().upper()[:20]).first()
+    if not c or not c.signed_at:
+        raise ApiError(404, "No signed record has this code. Check the code and try again.")
+    return jsonify(
+        title=FORMS[c.kind]["title"],
+        name=c.name,
+        branch=_names().get(c.branch_id, ""),
+        signed_by=c.signed_by_name,
+        signed_on=_aware(c.signed_at).date().isoformat(),
+        ceremony_date=c.ceremony_date.isoformat() if c.ceremony_date else None,
+        code=c.sign_code,
+    )
 
 
 @api.post("/ceremonies")
@@ -206,8 +279,10 @@ def update_ceremony(user, cid):
     body = request.get_json(silent=True) or {}
     data = _clean(c.kind, body, True)
     _store(c, data, True)
+    was_signed = bool(c.signed_at)
     c.reviewed = True
-    audit(user, f"Updated {FORMS[c.kind]['short'].lower()}", c.name)
+    _unsign(c)
+    audit(user, f"Updated {FORMS[c.kind]['short'].lower()}", c.name + (" · needs the Bishop's approval again" if was_signed else ""))
     db.session.commit()
     return jsonify(_out(c, _names()))
 
@@ -240,10 +315,11 @@ def create_link(user):
     if days not in (1, 3, 7, 14, 30):
         raise ApiError(422, "Choose how long the link works.", "days")
     single = body.get("single_use", True) is not False
+    done = body.get("already_done") is True and kind in DONE
     label = str(body.get("label") or "").strip()[:120]
-    link = FormLink(token=secrets.token_urlsafe(16), branch_id=user.branch_id, kind=kind, expires_at=utcnow() + timedelta(days=days), single_use=single, label=label, created_by_name=user.name)
+    link = FormLink(token=secrets.token_urlsafe(16), branch_id=user.branch_id, kind=kind, expires_at=utcnow() + timedelta(days=days), single_use=single, already_done=done, label=label, created_by_name=user.name)
     db.session.add(link)
-    audit(user, f"Made a {FORMS[kind]['short'].lower()} form link", (f"for {label} · " if label else "") + ("one-time" if single else "open") + f" · {days} days")
+    audit(user, f"Made a {FORMS[kind]['short'].lower()} form link", (f"for {label} · " if label else "") + ("already done · " if done else "") + ("one-time" if single else "open") + f" · {days} days")
     db.session.commit()
     return jsonify(_link_out(link)), 201
 
@@ -272,7 +348,7 @@ def _open_link(token):
 @limiter.limit("60 per minute")
 def public_form(token):
     link = _open_link(token)
-    return jsonify(spec=public_spec(link.kind), branch=_names().get(link.branch_id, ""), expires_at=_aware(link.expires_at).isoformat(), single_use=link.single_use)
+    return jsonify(spec=public_spec(link.kind, done=link.already_done), branch=_names().get(link.branch_id, ""), expires_at=_aware(link.expires_at).isoformat(), single_use=link.single_use)
 
 
 @api.post("/public/forms/<token>")
@@ -284,9 +360,12 @@ def public_submit(token):
         raise ApiError(429, "This link has received too many forms. Ask the church office for a new one.")
     if body.get("website"):
         return jsonify(ok=True), 201
-    data = _clean(link.kind, body, False)
+    data = _clean(link.kind, body, False, link.already_done)
     c = Ceremony(branch_id=link.branch_id, kind=link.kind, source="online", reviewed=False, link_id=link.id, created_by_name="Filled online")
-    _store(c, data, False)
+    _store(c, {k: v for k, v in data.items() if k not in DONE_TO_OFFICE}, False)
+    if link.already_done:
+        c.ceremony_date = date.fromisoformat(data["done_date"])
+        c.place, c.minister = data.get("done_place", ""), data.get("done_minister", "")
     link.submissions += 1
     if link.single_use:
         link.used_at = utcnow()

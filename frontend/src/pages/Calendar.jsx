@@ -4,17 +4,16 @@ import { useSearchParams } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { addMonths, eachDayOfInterval, endOfMonth, endOfWeek, format, isSameDay, isSameMonth, parseISO, startOfMonth, startOfWeek } from 'date-fns'
 import { AlertTriangle, CalendarDays, ChevronLeft, ChevronRight, Clock, MapPin, Mic2, Pencil, Plus, Trash2, UserRound } from 'lucide-react'
-import { Events, Members } from '../api/services'
+import { Events } from '../api/services'
 import { errorField, errorMessage } from '../api/client'
 import { useApi, useMutation } from '../app/hooks'
 import { selectBranchParam } from '../app/store'
-import { BranchTag, Button, Card, ErrorNote, Field, Input, Loading, MemberPicker, Modal, PageHeader, PledgeStatus, Select, Tabs, Textarea } from '../components/ui'
+import { BranchTag, Button, Card, ErrorNote, Field, Input, Loading, Modal, PageHeader, Select, Tabs, Textarea } from '../components/ui'
 import ComingUp from '../components/ComingUp'
 import EventBadge from '../components/EventBadge'
-import { PaymentFields, PledgeDetail } from './Pledges'
-import { useServerForm } from '../app/useServerForm'
+import EventMoney from '../components/Giving'
 import { KINDS, countdown, dateTone, dayLabel, monthTone, onDay, whenText } from '../lib/events'
-import { cx, money, today } from '../lib/utils'
+import { cx, today } from '../lib/utils'
 
 const HQ = 1
 const WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
@@ -308,7 +307,7 @@ function EventDetail({ event: e, user, onClose, onEdit }) {
         {e.details && <p className="whitespace-pre-line rounded-xl bg-linen p-3.5">{e.details}</p>}
         {e.created_by && <p className="text-xs text-ink-400">Added by {e.created_by}</p>}
       </div>
-      {moneyShown && <Giving event={e} />}
+      {moneyShown && <EventMoney event={e} />}
     </Modal>
   )
 }
@@ -471,197 +470,6 @@ function EventForm({ event, user, onClose }) {
           <ErrorNote>{serverError}</ErrorNote>
         </form>
       )}
-    </Modal>
-  )
-}
-
-function Giving({ event }) {
-  const { data: g, loading } = useApi(() => Events.giving(event.id), [event.id])
-  const [adding, setAdding] = useState(null)
-  const [pledge, setPledge] = useState(null)
-  if (loading || !g) return <Loading rows={3} />
-  const pct = g.target ? Math.min(100, (g.raised / g.target) * 100) : 0
-  const current = pledge && g.pledges.find((p) => p.id === pledge)
-  return (
-    <div className="mt-5 space-y-4 border-t border-ink-100 pt-5">
-      <div className="rounded-2xl bg-gradient-to-br from-altar-900 to-altar-700 p-5 text-white">
-        <div className="text-xs font-bold uppercase tracking-[0.14em] text-flame-300">Money for this event</div>
-        <div className="mt-1 flex flex-wrap items-end justify-between gap-2">
-          <div className="num font-display text-3xl font-bold">{money(g.raised)}</div>
-          <div className="text-sm text-altar-100">{g.target ? `raised of ${money(g.target)}` : 'raised · no target set'}</div>
-        </div>
-        {g.target && (
-          <>
-            <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-white/15">
-              <div className="h-full rounded-full bg-flame-400" style={{ width: `${pct}%` }} />
-            </div>
-            <div className="mt-2 flex justify-between text-xs text-altar-100">
-              <span>{Math.round(pct)}% raised</span>
-              <span className="font-bold text-white">{money(g.remaining)} still needed</span>
-            </div>
-          </>
-        )}
-      </div>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {[
-          ['Gifts in hand', g.gifts_total],
-          ['Pledged', g.pledged],
-          ['Pledges paid', g.pledge_paid],
-          ['Still owed on pledges', g.owed],
-        ].map(([k, v]) => (
-          <div key={k} className="rounded-2xl bg-linen p-3">
-            <div className="text-[11px] font-semibold uppercase text-ink-500">{k}</div>
-            <div className="num mt-1 font-semibold text-ink-900">{money(v)}</div>
-          </div>
-        ))}
-      </div>
-      {g.by_branch.length > 1 && (
-        <div className="rounded-2xl border border-ink-100">
-          {g.by_branch.map((b) => (
-            <div key={b.branch_id} className="flex items-center justify-between gap-3 border-b border-ink-100 px-4 py-2.5 text-sm last:border-0">
-              <BranchTag id={b.branch_id} short={false} />
-              <div className="text-right">
-                <div className="num font-semibold text-ink-900">{money(b.raised)}</div>
-                <div className="num text-xs text-ink-500">{money(b.pledged)} pledged</div>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-      {g.can_record && (
-        <div className="flex flex-wrap gap-2">
-          <Button size="sm" onClick={() => setAdding('gift')}>
-            Record a gift
-          </Button>
-          <Button size="sm" variant="secondary" onClick={() => setAdding('pledge')}>
-            Record a pledge
-          </Button>
-        </div>
-      )}
-      <div>
-        <h4 className="mb-2 text-sm font-semibold text-ink-900">Pledges</h4>
-        {!g.pledges.length ? (
-          <p className="text-sm text-ink-500">No pledges yet.</p>
-        ) : (
-          <ul className="divide-y divide-ink-100 rounded-2xl border border-ink-100">
-            {g.pledges.map((p) => (
-              <li key={p.id}>
-                <button onClick={() => setPledge(p.id)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm hover:bg-ink-50">
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate font-semibold text-ink-900">{p.member_name}</div>
-                    <div className="num text-xs text-ink-500">
-                      {money(p.paid)} paid of {money(p.amount)}
-                    </div>
-                  </div>
-                  <PledgeStatus status={p.status} />
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-      {g.gifts.length > 0 && (
-        <div>
-          <h4 className="mb-2 text-sm font-semibold text-ink-900">Gifts</h4>
-          <ul className="divide-y divide-ink-100 rounded-2xl border border-ink-100">
-            {g.gifts.slice(0, 8).map((x) => (
-              <li key={x.id} className="flex items-center gap-3 px-4 py-2.5 text-sm">
-                <span className="min-w-0 flex-1 truncate">{x.contributor}</span>
-                <span className="num text-xs text-ink-500">{x.reference || 'Cash'}</span>
-                <span className="num w-28 text-right font-semibold">{money(x.amount)}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {adding === 'gift' && <EventGift event={event} onClose={() => setAdding(null)} />}
-      {adding === 'pledge' && <EventPledge event={event} onClose={() => setAdding(null)} />}
-      {current && <PledgeDetail pledge={current} onClose={() => setPledge(null)} canWrite={g.can_record} />}
-    </div>
-  )
-}
-
-function EventGift({ event, onClose }) {
-  const { data: members } = useApi(() => Members.list({ status: 'Active' }), [])
-  const f = useServerForm(
-    { member_id: '', contributor: '', amount: '', date: format(today(), 'yyyy-MM-dd'), method: 'mpesa', reference: '' },
-    (body) => Events.gift(event.id, body),
-    (c) => `${money(c.amount)} from ${c.contributor} recorded`,
-    onClose,
-  )
-  return (
-    <Modal
-      open
-      onClose={onClose}
-      title="Record a gift"
-      subtitle={`For ${event.title}`}
-      width="max-w-xl"
-      footer={
-        <Button onClick={f.submit} loading={f.busy}>
-          Save gift
-        </Button>
-      }
-    >
-      <form onSubmit={f.submit} className="space-y-4">
-        <Field label="Member (optional)">
-          <MemberPicker members={members || []} value={f.watch('member_id')} onChange={(id) => f.setValue('member_id', id)} />
-        </Field>
-        <Field label="Or name of giver / group" hint="e.g. Women’s Fellowship, Well-wisher">
-          <Input {...f.register('contributor')} />
-        </Field>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Amount (KSh)" error={f.err('amount')}>
-            <Input type="number" min="1" className="num" {...f.register('amount', { required: 'Enter amount' })} error={f.err('amount')} />
-          </Field>
-          <Field label="Date">
-            <Input type="date" {...f.register('date')} />
-          </Field>
-        </div>
-        <PaymentFields {...f} />
-        <ErrorNote>{f.serverError}</ErrorNote>
-      </form>
-    </Modal>
-  )
-}
-
-function EventPledge({ event, onClose }) {
-  const { data: members } = useApi(() => Members.list({ status: 'Active' }), [])
-  const f = useServerForm(
-    { member_id: '', amount: '', due_date: event.starts_on, notes: '' },
-    (body) => Events.pledge(event.id, body),
-    (p) => `${p.member_name} pledged ${money(p.amount)}`,
-    onClose,
-  )
-  return (
-    <Modal
-      open
-      onClose={onClose}
-      title="Record a pledge"
-      subtitle={`For ${event.title}`}
-      width="max-w-xl"
-      footer={
-        <Button onClick={f.submit} loading={f.busy}>
-          Save pledge
-        </Button>
-      }
-    >
-      <form onSubmit={f.submit} className="space-y-4">
-        <Field label="Member" error={f.err('member_id')}>
-          <MemberPicker members={members || []} value={f.watch('member_id')} onChange={(id) => f.setValue('member_id', id)} error={f.err('member_id')} />
-        </Field>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Amount pledged (KSh)" error={f.err('amount')}>
-            <Input type="number" min="1" className="num" {...f.register('amount', { required: 'Enter amount' })} error={f.err('amount')} />
-          </Field>
-          <Field label="To be paid by" error={f.err('due_date')}>
-            <Input type="date" {...f.register('due_date', { required: 'Set the date' })} error={f.err('due_date')} />
-          </Field>
-        </div>
-        <Field label="Notes">
-          <Input {...f.register('notes')} />
-        </Field>
-        <ErrorNote>{f.serverError}</ErrorNote>
-      </form>
     </Modal>
   )
 }

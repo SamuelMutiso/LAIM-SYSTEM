@@ -113,6 +113,12 @@ class PledgeIn(Base):
     notes = fields.Str(load_default="")
 
 
+class PledgeEditIn(Base):
+    amount = fields.Decimal(required=True, places=2, validate=validate.Range(min=Decimal("0.01"), max=Decimal("99999999"), error="Enter an amount greater than zero."))
+    due_date = fields.Date(required=True, error_messages={"required": "Set the date it should be paid by."})
+    notes = fields.Str(load_default="", validate=validate.Length(max=500))
+
+
 class FundGiftIn(PaymentIn):
     member_id = fields.Int(load_default=None, allow_none=True)
     contributor = fields.Str(load_default="")
@@ -324,6 +330,7 @@ def pledge_out(p):
         "member_name": p.member.full_name,
         "branch_id": p.branch_id,
         "project": p.project,
+        "event_id": p.event_id,
         "amount": money(p.amount),
         "pledged_on": d(p.pledged_on),
         "due_date": d(p.due_date),

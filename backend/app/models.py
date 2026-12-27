@@ -37,6 +37,7 @@ class User(TimestampMixin, db.Model):
     failed_logins = db.Column(db.Integer, default=0, nullable=False, server_default="0")
     locked_until = db.Column(db.DateTime(timezone=True))
     tokens_valid_from = db.Column(db.DateTime(timezone=True))
+    signature = db.Column(db.Text)
 
     __table_args__ = (CheckConstraint("role in ('bishop','pastor','secretary','bishop','pastor','secretary','cell_leader','dept_leader','admin','instruments')", name="ck_user_role"),)
 
@@ -391,6 +392,7 @@ class FormLink(db.Model):
     single_use = db.Column(db.Boolean, nullable=False, default=True, server_default=db.true())
     used_at = db.Column(db.DateTime(timezone=True))
     label = db.Column(db.String(120), nullable=False, default="", server_default="")
+    already_done = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
     created_by_name = db.Column(db.String(160), nullable=False, default="")
     created_at = db.Column(db.DateTime(timezone=True), default=utcnow, nullable=False)
 
@@ -416,3 +418,7 @@ class Ceremony(TimestampMixin, db.Model):
     certificate_no = db.Column(db.String(40), nullable=False, default="")
     notes = db.Column(db.Text, nullable=False, default="")
     created_by_name = db.Column(db.String(160), nullable=False, default="")
+    signed_by_id = db.Column(db.Integer, db.ForeignKey("users.id"))
+    signed_by_name = db.Column(db.String(160), nullable=False, default="", server_default="")
+    signed_at = db.Column(db.DateTime(timezone=True))
+    sign_code = db.Column(db.String(20), unique=True, index=True)

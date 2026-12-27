@@ -40,6 +40,9 @@ export const Pledges = {
   pay: (id, body) => post(`/pledges/${id}/payments`, body),
   fund: (params) => get('/building-fund', params),
   contribute: (body) => post('/building-fund', body),
+  edit: (id, body) => put(`/pledges/${id}`, body),
+  remove: (id) => del(`/pledges/${id}`),
+  removePayment: (id, payId) => del(`/pledges/${id}/payments/${payId}`),
 }
 
 export const HomeChurch = {
@@ -85,6 +88,9 @@ export const Events = {
   giving: (id) => get(`/events/${id}/giving`),
   gift: (id, body) => post(`/events/${id}/gifts`, body),
   pledge: (id, body) => post(`/events/${id}/pledges`, body),
+  funds: () => get('/funds'),
+  editGift: (id, giftId, body) => put(`/events/${id}/gifts/${giftId}`, body),
+  removeGift: (id, giftId) => del(`/events/${id}/gifts/${giftId}`),
 }
 
 export const Ceremonies = {
@@ -98,11 +104,15 @@ export const Ceremonies = {
   links: () => get('/form-links'),
   makeLink: (body) => post('/form-links', body),
   stopLink: (id) => post(`/form-links/${id}/stop`),
+  sign: (id) => post(`/ceremonies/${id}/sign`),
+  mySignature: () => get('/me/signature'),
+  saveSignature: (signature) => put('/me/signature', { signature }),
 }
 
 export const PublicForms = {
   open: (token) => get(`/public/forms/${token}`),
   send: (token, body) => post(`/public/forms/${token}`, body),
+  verify: (code) => get(`/public/verify/${encodeURIComponent(code)}`),
 }
 
 export const Audit = { list: () => get('/audit') }

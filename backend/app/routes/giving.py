@@ -7,7 +7,7 @@ from flask import current_app, jsonify, request
 from ..constants import DENOMINATIONS, MONTHLY_SERVICES, SERVICE_DAYS, WEEKDAYS
 from ..extensions import db
 from ..models import FundContribution, Member, Offering, Pledge, PledgePayment, Setting, Tithe
-from ..schemas import FundGiftIn, OfferingIn, PaymentIn, PledgeIn, TitheIn, d, money, offering_out, payment_out, pledge_out, tithe_out
+from ..schemas import FundGiftIn, OfferingIn, PaymentIn, PledgeEditIn, PledgeIn, TitheIn, d, money, offering_out, payment_out, pledge_out, tithe_out
 from ..security import ApiError, apply_scope, audit, claim_reference, login_required, release_reference, require_write, scope_branch
 from . import api
 from .people import OFFICE, load
@@ -186,7 +186,13 @@ def offering_report(user):
 @api.get("/pledges")
 @login_required(*OFFICE)
 def list_pledges(user):
-    rows = [pledge_out(p) for p in apply_scope(Pledge.query, Pledge, user).all()]
+    q = apply_scope(Pledge.query, Pledge, user)
+    fund = request.args.get("fund")
+    if fund == "building":
+        q = q.filter(Pledge.event_id.is_(None))
+    elif fund and fund.isdigit():
+        q = q.filter(Pledge.event_id == int(fund))
+    rows = [pledge_out(p) for p in q.all()]
     if request.args.get("status"):
         rows = [p for p in rows if p["status"] == request.args["status"]]
     return jsonify(sorted(rows, key=lambda p: p["member_name"]))
@@ -220,6 +226,49 @@ def pay_pledge(user, pid):
     audit(user, "Recorded pledge payment", f"{p.member.full_name} · KSh {data['amount']:,.0f}")
     db.session.commit()
     return jsonify(pledge_out(p)), 201
+
+
+@api.put("/pledges/<int:pid>")
+@login_required("secretary")
+def edit_pledge(user, pid):
+    p = db.get_or_404(Pledge, pid)
+    require_write(user, p.branch_id)
+    data = load(PledgeEditIn)
+    if data["amount"] < p.paid:
+        raise ApiError(422, f"KSh {p.paid:,.0f} has already been paid, so the pledge can't be less than that.", "amount")
+    before = p.amount
+    p.amount, p.due_date, p.notes = data["amount"], data["due_date"], data["notes"]
+    audit(user, "Edited pledge", f"{p.member.full_name} · KSh {before:,.0f} → KSh {p.amount:,.0f}")
+    db.session.commit()
+    return jsonify(pledge_out(p))
+
+
+@api.delete("/pledges/<int:pid>")
+@login_required("secretary")
+def delete_pledge(user, pid):
+    p = db.get_or_404(Pledge, pid)
+    require_write(user, p.branch_id)
+    for pay in list(p.payments):
+        release_reference(pay.reference)
+        db.session.delete(pay)
+    audit(user, "Removed pledge", f"{p.member.full_name} · KSh {p.amount:,.0f} · {p.project}")
+    db.session.delete(p)
+    db.session.commit()
+    return jsonify(ok=True)
+
+
+@api.delete("/pledges/<int:pid>/payments/<int:payid>")
+@login_required("secretary")
+def delete_pledge_payment(user, pid, payid):
+    p = db.get_or_404(Pledge, pid)
+    require_write(user, p.branch_id)
+    pay = PledgePayment.query.filter_by(id=payid, pledge_id=p.id).first_or_404()
+    release_reference(pay.reference)
+    p.payments.remove(pay)
+    db.session.delete(pay)
+    audit(user, "Removed pledge payment", f"{p.member.full_name} · KSh {pay.amount:,.0f}")
+    db.session.commit()
+    return jsonify(pledge_out(p))
 
 
 def fund_target():

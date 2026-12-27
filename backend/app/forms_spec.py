@@ -206,14 +206,29 @@ FORMS = {
     },
 }
 
+DONE = {
+    "dedication": {"title": "The dedication", "drop": ["Dedication"], "fields": [f("done_date", "Date the child was dedicated", "date", past=True, required=True), f("done_place", "Where (church / branch)"), f("done_minister", "Dedicated by (minister)")]},
+    "baptism": {"title": "The baptism", "drop": [], "fields": [f("done_date", "Date you were baptised", "date", past=True, required=True), f("done_place", "Where (church / branch)"), f("done_minister", "Baptised by (minister)")]},
+    "marriage": {"title": "The wedding", "drop": ["The wedding"], "fields": [f("done_date", "Wedding date", "date", past=True, required=True), f("done_place", "Where (church / venue)"), f("done_minister", "Officiating minister")]},
+}
+DONE_TO_OFFICE = {"done_date": "ceremony_date", "done_place": "place", "done_minister": "minister"}
+NO_BISHOP = {"new_believer", "visitor"}
+
 COLUMNS = ("name", "birth_date", "gender", "phone", "home_church")
 OFFICE_COLUMNS = ("ceremony_date", "place", "minister", "approved_by", "certificate_no", "notes")
 
 
-def fields_of(kind, office=False):
+def groups_of(kind, done=False):
     spec = FORMS[kind]
-    out = [x for g in spec["groups"] for x in g["fields"]]
-    return out + (spec["office"] if office else [])
+    if not (done and kind in DONE):
+        return spec["groups"]
+    extra = DONE[kind]
+    return [g for g in spec["groups"] if g["title"] not in extra["drop"]] + [{"title": extra["title"], "fields": extra["fields"]}]
+
+
+def fields_of(kind, office=False, done=False):
+    out = [x for g in groups_of(kind, done) for x in g["fields"]]
+    return out + (FORMS[kind]["office"] if office else [])
 
 
 def title_of(kind, a):
@@ -228,6 +243,8 @@ def contact_of(kind, a):
     return a.get("phone") or a.get("groom_phone") or a.get("father_phone") or a.get("mother_phone") or a.get("guardian_phone") or ""
 
 
-def public_spec(kind, office=False):
+def public_spec(kind, office=False, done=False):
     spec = FORMS[kind]
-    return {k: spec[k] for k in ("title", "short", "plural", "pdf", "done", "summary", "groups")} | {"note": spec.get("note", ""), "kind": kind} | ({"office": spec["office"]} if office else {})
+    out = {k: spec[k] for k in ("title", "short", "plural", "pdf", "done", "summary")}
+    out |= {"groups": groups_of(kind, done), "note": "" if done else spec.get("note", ""), "kind": kind, "can_be_done": kind in DONE, "needs_bishop": kind not in NO_BISHOP, "already_done": done}
+    return out | ({"office": spec["office"]} if office else {})

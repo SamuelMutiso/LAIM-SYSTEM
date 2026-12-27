@@ -20,6 +20,7 @@ import CalendarPage from './pages/Calendar'
 import Forms from './pages/Forms'
 import Ceremonies from './pages/Ceremonies'
 import PublicForm from './pages/PublicForm'
+import Verify from './pages/Verify'
 import RecordPrint from './pages/RecordPrint'
 import Accounts from './pages/Accounts'
 import Audit from './pages/Audit'
@@ -27,7 +28,6 @@ import Reports from './pages/Reports'
 import ReportPage from './pages/ReportPage'
 import Departments, { DepartmentPage } from './pages/Departments'
 import { homeFor } from './lib/utils'
-
 
 const OFFICE = ['bishop', 'pastor', 'secretary']
 
@@ -82,7 +82,15 @@ export default function App() {
       <Routes>
         <Route path="/login" element={<Login />} />
         <Route path="/f/:token" element={<PublicForm />} />
-        <Route path="/records/:id/print" element={<Guard roles={OFFICE}><RecordPrint /></Guard>} />
+        <Route path="/verify/:code" element={<Verify />} />
+        <Route
+          path="/records/:id/print"
+          element={
+            <Guard roles={OFFICE}>
+              <RecordPrint />
+            </Guard>
+          }
+        />
         <Route
           element={
             <Guard>
@@ -90,24 +98,129 @@ export default function App() {
             </Guard>
           }
         >
-          <Route index element={<Guard roles={OFFICE}><Dashboard /></Guard>} />
-          <Route path="members" element={<Guard roles={OFFICE}><Members /></Guard>} />
-          <Route path="home-church" element={<Guard roles={[...OFFICE, 'cell_leader']}><HomeChurch /></Guard>} />
-          <Route path="departments" element={<Guard roles={OFFICE}><Departments /></Guard>} />
-          <Route path="departments/:id" element={<Guard roles={[...OFFICE, 'dept_leader']}><DepartmentPage /></Guard>} />
-          <Route path="reports" element={<Guard roles={OFFICE}><Reports /></Guard>} />
-          <Route path="reports/:kind" element={<Guard roles={OFFICE}><ReportPage /></Guard>} />
-          <Route path="leadership" element={<Guard roles={OFFICE}><Leadership /></Guard>} />
-          <Route path="tithe" element={<Guard roles={OFFICE}><Tithe /></Guard>} />
-          <Route path="offering" element={<Guard roles={OFFICE}><Offering /></Guard>} />
-          <Route path="pledges" element={<Guard roles={OFFICE}><Pledges /></Guard>} />
+          <Route
+            index
+            element={
+              <Guard roles={OFFICE}>
+                <Dashboard />
+              </Guard>
+            }
+          />
+          <Route
+            path="members"
+            element={
+              <Guard roles={OFFICE}>
+                <Members />
+              </Guard>
+            }
+          />
+          <Route
+            path="home-church"
+            element={
+              <Guard roles={[...OFFICE, 'cell_leader']}>
+                <HomeChurch />
+              </Guard>
+            }
+          />
+          <Route
+            path="departments"
+            element={
+              <Guard roles={OFFICE}>
+                <Departments />
+              </Guard>
+            }
+          />
+          <Route
+            path="departments/:id"
+            element={
+              <Guard roles={[...OFFICE, 'dept_leader']}>
+                <DepartmentPage />
+              </Guard>
+            }
+          />
+          <Route
+            path="reports"
+            element={
+              <Guard roles={OFFICE}>
+                <Reports />
+              </Guard>
+            }
+          />
+          <Route
+            path="reports/:kind"
+            element={
+              <Guard roles={OFFICE}>
+                <ReportPage />
+              </Guard>
+            }
+          />
+          <Route
+            path="leadership"
+            element={
+              <Guard roles={OFFICE}>
+                <Leadership />
+              </Guard>
+            }
+          />
+          <Route
+            path="tithe"
+            element={
+              <Guard roles={OFFICE}>
+                <Tithe />
+              </Guard>
+            }
+          />
+          <Route
+            path="offering"
+            element={
+              <Guard roles={OFFICE}>
+                <Offering />
+              </Guard>
+            }
+          />
+          <Route
+            path="pledges"
+            element={
+              <Guard roles={OFFICE}>
+                <Pledges />
+              </Guard>
+            }
+          />
           <Route path="activities" element={<Activities />} />
           <Route path="calendar" element={<CalendarPage />} />
-          <Route path="inventory" element={<Guard roles={[...OFFICE, 'instruments']}><Inventory /></Guard>} />
+          <Route
+            path="inventory"
+            element={
+              <Guard roles={[...OFFICE, 'instruments']}>
+                <Inventory />
+              </Guard>
+            }
+          />
           <Route path="forms" element={<Forms />} />
-          <Route path="records" element={<Guard roles={OFFICE}><Ceremonies /></Guard>} />
-          <Route path="audit" element={<Guard roles={['bishop', 'admin']}><Audit /></Guard>} />
-          <Route path="accounts" element={<Guard roles={['admin']}><Accounts /></Guard>} />
+          <Route
+            path="records"
+            element={
+              <Guard roles={OFFICE}>
+                <Ceremonies />
+              </Guard>
+            }
+          />
+          <Route
+            path="audit"
+            element={
+              <Guard roles={['bishop', 'admin']}>
+                <Audit />
+              </Guard>
+            }
+          />
+          <Route
+            path="accounts"
+            element={
+              <Guard roles={['admin']}>
+                <Accounts />
+              </Guard>
+            }
+          />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

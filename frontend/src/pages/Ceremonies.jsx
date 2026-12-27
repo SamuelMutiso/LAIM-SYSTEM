@@ -2,12 +2,13 @@ import { useEffect, useMemo, useState } from 'react'
 import { useSelector } from 'react-redux'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
-import { Check, Copy, FileDown, FolderOpen, Link2, MessageCircle, Pencil, Plus, Printer, Trash2 } from 'lucide-react'
+import { BadgeCheck, Check, Copy, FileDown, FolderOpen, Link2, MessageCircle, Pencil, PenLine, Plus, Printer, Trash2 } from 'lucide-react'
 import { Ceremonies as Api } from '../api/services'
 import { errorField, errorMessage } from '../api/client'
 import { useApi, useMutation } from '../app/hooks'
 import { selectBranchParam } from '../app/store'
 import CeremonyFields from '../components/CeremonyFields'
+import SignatureModal from '../components/SignaturePad'
 import { Badge, BranchTag, Button, Card, Empty, ErrorNote, Field, Input, Loading, Modal, PageHeader, SearchBox, Select } from '../components/ui'
 import { allFields, defaultsFor, shown, summaryOf } from '../lib/ceremonies'
 import { asset, cx, fmtDate } from '../lib/utils'
@@ -23,6 +24,8 @@ export default function Ceremonies() {
   const [open, setOpen] = useState(null)
   const [editing, setEditing] = useState(null)
   const [linksOpen, setLinks] = useState(false)
+  const [signing, setSigning] = useState(false)
+  const isBishop = user.role === 'bishop'
   const wantsLink = params.get('link') === '1'
   const links = linksOpen || wantsLink
   const closeLinks = () => {
@@ -52,15 +55,21 @@ export default function Ceremonies() {
         title="Records"
         subtitle="Every form the church receives, from paper or filled online. Send a link and it comes straight here."
         actions={
-          canWrite && (
-            <>
-              <Button variant="secondary" icon={Link2} onClick={() => setLinks(true)}>
-                Send a form link
-              </Button>
-              <Button icon={Plus} disabled={!spec} onClick={() => setEditing({ kind, answers: {} })}>
-                Add from paper
-              </Button>
-            </>
+          isBishop ? (
+            <Button variant="secondary" icon={PenLine} onClick={() => setSigning(true)}>
+              My signature
+            </Button>
+          ) : (
+            canWrite && (
+              <>
+                <Button variant="secondary" icon={Link2} onClick={() => setLinks(true)}>
+                  Send a form link
+                </Button>
+                <Button icon={Plus} disabled={!spec} onClick={() => setEditing({ kind, answers: {} })}>
+                  Add from paper
+                </Button>
+              </>
+            )
           )
         }
       />
@@ -76,7 +85,9 @@ export default function Ceremonies() {
             )}
           >
             {specs?.[k]?.plural || '…'}
-            {counts?.[k]?.new > 0 && <span className={cx('rounded-full px-1.5 text-[11px] font-bold', k === kind ? 'bg-flame-400 text-altar-900' : 'bg-flame-100 text-flame-800')}>{counts[k].new}</span>}
+            {counts?.[k]?.[isBishop ? 'waiting' : 'new'] > 0 && (
+              <span className={cx('rounded-full px-1.5 text-[11px] font-bold', k === kind ? 'bg-flame-400 text-altar-900' : 'bg-flame-100 text-flame-800')}>{counts[k][isBishop ? 'waiting' : 'new']}</span>
+            )}
           </button>
         ))}
       </div>
@@ -84,7 +95,7 @@ export default function Ceremonies() {
         <div className="mb-5 grid grid-cols-3 gap-2 sm:gap-4">
           {[
             ['New online', count('new'), 'text-flame-700'],
-            ['Waiting', count('approved'), 'text-altar-700'],
+            spec.needs_bishop ? ['Waiting for Bishop', count('waiting'), 'text-altar-700'] : ['Checked', count('official'), 'text-altar-700'],
             [`${spec.done} ${year}`, thisYear, 'text-emerald-700'],
           ].map(([label, n, tone]) => (
             <Card key={label} className="p-3 sm:p-5">
@@ -127,20 +138,25 @@ export default function Ceremonies() {
                       </div>
                     )}
                   </div>
-                  {r.status === 'done' ? (
-                    <Badge tone="green">{`${spec.done} ${fmtDate(r.answers.ceremony_date)}`}</Badge>
-                  ) : r.status === 'new' ? (
-                    <Badge tone="flame">New · online</Badge>
-                  ) : (
-                    <Badge tone="altar">Waiting</Badge>
-                  )}
+                  <StatusBadge record={r} spec={spec} />
                 </button>
               </li>
             ))}
           </ul>
         )}
       </Card>
-      {open && spec && <Detail record={open} spec={spec} canWrite={canWrite && open.branch_id === user.branch_id} onClose={() => setOpen(null)} onEdit={() => (setEditing(open), setOpen(null))} />}
+      {open && spec && (
+        <Detail
+          record={open}
+          spec={spec}
+          canWrite={canWrite && open.branch_id === user.branch_id}
+          isBishop={isBishop}
+          onSignature={() => setSigning(true)}
+          onClose={() => setOpen(null)}
+          onEdit={() => (setEditing(open), setOpen(null))}
+        />
+      )}
+      {signing && <SignatureModal onClose={() => setSigning(false)} />}
       {editing && specs && <RecordForm record={editing} spec={specs[editing.kind]} onClose={() => setEditing(null)} />}
       {links && specs && <Links specs={specs} start={kind} onClose={closeLinks} />}
     </div>
@@ -163,12 +179,27 @@ function Rows({ title, fields, answers }) {
   )
 }
 
-function Detail({ record: r, spec, canWrite, onClose, onEdit }) {
+function StatusBadge({ record: r, spec }) {
+  if (r.status === 'new') return <Badge tone="flame">New · online</Badge>
+  if (r.status === 'waiting') return <Badge tone="altar">Waiting for Bishop</Badge>
+  return <Badge tone="green">{r.answers.ceremony_date ? `${spec.done} ${fmtDate(r.answers.ceremony_date)}` : 'Official'}</Badge>
+}
+
+function Detail({ record: r, spec, canWrite, isBishop, onSignature, onClose, onEdit }) {
   const [asking, setAsking] = useState(false)
+  const [problem, setProblem] = useState(null)
   const [remove, busy] = useMutation(() => Api.remove(r.id), { success: 'Record removed' })
+  const [sign, signing] = useMutation(() => Api.sign(r.id), { success: 'Approved and signed. It is now an official record.' })
+  const approve = async () => {
+    setProblem(null)
+    const { error } = await sign()
+    if (!error) return onClose()
+    if (errorMessage(error).startsWith('Save your signature')) return onSignature()
+    setProblem(errorMessage(error))
+  }
   const print = (
     <Link to={`/records/${r.id}/print`} className="mr-auto inline-flex h-10 items-center gap-2 rounded-xl px-3 text-sm font-semibold text-altar-700 hover:bg-altar-50">
-      <Printer className="h-4 w-4" /> Copy to print or send
+      <Printer className="h-4 w-4" /> Print
     </Link>
   )
   return (
@@ -199,6 +230,13 @@ function Detail({ record: r, spec, canWrite, onClose, onEdit }) {
               </Button>
             </>
           )
+        ) : isBishop && r.status === 'waiting' ? (
+          <>
+            {print}
+            <Button icon={BadgeCheck} loading={signing} onClick={approve}>
+              Approve and sign
+            </Button>
+          </>
         ) : (
           <>
             {print}
@@ -209,6 +247,17 @@ function Detail({ record: r, spec, canWrite, onClose, onEdit }) {
         )
       }
     >
+      <div className="mb-3">
+        <StatusBadge record={r} spec={spec} />
+        {r.signed_at && (
+          <p className="mt-2 text-sm text-emerald-800">
+            Approved and signed by {r.signed_by} on {fmtDate(r.signed_at)} · check code <span className="num font-semibold">{r.sign_code}</span>
+          </p>
+        )}
+        {r.status === 'waiting' && !isBishop && <p className="mt-2 text-sm text-ink-500">Checked by the secretary. Waiting for the Bishop to approve and sign.</p>}
+        {isBishop && r.status === 'new' && <p className="mt-2 text-sm text-ink-500">The branch secretary has not checked this yet.</p>}
+        <ErrorNote>{problem}</ErrorNote>
+      </div>
       <div className="divide-y divide-ink-100">
         {spec.groups.map((g) => (
           <Rows key={g.title} title={g.title} fields={g.fields} answers={r.answers} />
@@ -243,7 +292,13 @@ function RecordForm({ record, spec, onClose }) {
       open
       onClose={onClose}
       title={editing ? (record.status === 'new' ? 'Check and approve' : 'Edit record') : `Add ${spec.short.toLowerCase()}`}
-      subtitle={record.status === 'new' ? 'Correct anything that is wrong, fill in the office part, then approve.' : spec.title}
+      subtitle={
+        record.status === 'new'
+          ? `Correct anything that is wrong, fill in the office part, then approve.${spec.needs_bishop ? ' It then goes to the Bishop to sign.' : ''}`
+          : record.status === 'official' && spec.needs_bishop
+            ? 'This record is signed. If you save changes, it goes back to the Bishop to sign again.'
+            : spec.title
+      }
       width="max-w-2xl"
       footer={
         <>
@@ -272,8 +327,10 @@ function Links({ specs, start, onClose }) {
   const [label, setLabel] = useState('')
   const [single, setSingle] = useState('1')
   const [days, setDays] = useState('7')
+  const [done, setDone] = useState('0')
+  const canBeDone = specs[kind].can_be_done
   const [copied, setCopied] = useState(null)
-  const [make, busy] = useMutation(() => Api.makeLink({ kind, days: Number(days), single_use: single === '1', label }), { success: 'Link ready. Send it now.' })
+  const [make, busy] = useMutation(() => Api.makeLink({ kind, days: Number(days), single_use: single === '1', label, already_done: canBeDone && done === '1' }), { success: 'Link ready. Send it now.' })
   const [stop] = useMutation((id) => Api.stopLink(id), { success: 'Link stopped' })
   const url = (l) => `${window.location.origin}/f/${l.token}`
   const message = (l) => `Lord's Altar Ministries International${l.label ? ` — for ${l.label}` : ''}: please fill the ${specs[l.kind].title.toLowerCase()} here: ${url(l)}`
@@ -299,6 +356,14 @@ function Links({ specs, start, onClose }) {
               ))}
             </Select>
           </Field>
+          {canBeDone && (
+            <Field label="Has it already happened?" hint={done === '1' ? 'The form will ask when, where and who did it.' : 'The form is for one that is coming up.'} className="sm:col-span-2">
+              <Select value={done} onChange={(e) => setDone(e.target.value)}>
+                <option value="0">No, first time (coming up)</option>
+                <option value="1">Yes, already done, just recording it</option>
+              </Select>
+            </Field>
+          )}
           <Field label="Who is it for? (optional)">
             <Input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="e.g. Paul and Faith" />
           </Field>
@@ -328,6 +393,7 @@ function Links({ specs, start, onClose }) {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-semibold text-ink-900">
                     {specs[l.kind].short}
+                    {l.already_done && <span className="font-normal text-ink-500"> (already done)</span>}
                     {l.label && <span className="font-normal text-ink-500"> · {l.label}</span>}
                   </span>
                   <Badge tone={STATE[l.state][1]}>{STATE[l.state][0]}</Badge>
