@@ -207,9 +207,9 @@ FORMS = {
 }
 
 DONE = {
-    "dedication": {"title": "The dedication", "drop": ["Dedication"], "fields": [f("done_date", "Date the child was dedicated", "date", past=True, required=True), f("done_place", "Where (church / branch)"), f("done_minister", "Dedicated by (minister)")]},
-    "baptism": {"title": "The baptism", "drop": [], "fields": [f("done_date", "Date you were baptised", "date", past=True, required=True), f("done_place", "Where (church / branch)"), f("done_minister", "Baptised by (minister)")]},
-    "marriage": {"title": "The wedding", "drop": ["The wedding"], "fields": [f("done_date", "Wedding date", "date", past=True, required=True), f("done_place", "Where (church / venue)"), f("done_minister", "Officiating minister")]},
+    "dedication": {"record": "Child dedication record", "title": "The dedication", "drop": ["Dedication"], "fields": [f("done_date", "Date the child was dedicated", "date", past=True, required=True), f("done_place", "Where (church / branch)"), f("done_minister", "Dedicated by (minister)")]},
+    "baptism": {"record": "Water baptism record", "title": "The baptism", "drop": [], "fields": [f("done_date", "Date you were baptised", "date", past=True, required=True), f("done_place", "Where (church / branch)"), f("done_minister", "Baptised by (minister)")]},
+    "marriage": {"record": "Marriage record", "title": "The wedding", "drop": ["The wedding"], "fields": [f("done_date", "Wedding date", "date", past=True, required=True), f("done_place", "Where (church / venue)"), f("done_minister", "Officiating minister")]},
 }
 DONE_TO_OFFICE = {"done_date": "ceremony_date", "done_place": "place", "done_minister": "minister"}
 NO_BISHOP = {"new_believer", "visitor"}
@@ -218,16 +218,17 @@ COLUMNS = ("name", "birth_date", "gender", "phone", "home_church")
 OFFICE_COLUMNS = ("ceremony_date", "place", "minister", "approved_by", "certificate_no", "notes")
 
 
-def groups_of(kind, done=False):
+def groups_of(kind, done=False, office=False):
     spec = FORMS[kind]
     if not (done and kind in DONE):
         return spec["groups"]
     extra = DONE[kind]
-    return [g for g in spec["groups"] if g["title"] not in extra["drop"]] + [{"title": extra["title"], "fields": extra["fields"]}]
+    kept = [g for g in spec["groups"] if g["title"] not in extra["drop"]]
+    return kept if office else kept + [{"title": extra["title"], "fields": extra["fields"]}]
 
 
 def fields_of(kind, office=False, done=False):
-    out = [x for g in groups_of(kind, done) for x in g["fields"]]
+    out = [x for g in groups_of(kind, done, office) for x in g["fields"]]
     return out + (FORMS[kind]["office"] if office else [])
 
 
@@ -246,5 +247,9 @@ def contact_of(kind, a):
 def public_spec(kind, office=False, done=False):
     spec = FORMS[kind]
     out = {k: spec[k] for k in ("title", "short", "plural", "pdf", "done", "summary")}
+    if done and kind in DONE:
+        out["title"] = DONE[kind]["record"]
     out |= {"groups": groups_of(kind, done), "note": "" if done else spec.get("note", ""), "kind": kind, "can_be_done": kind in DONE, "needs_bishop": kind not in NO_BISHOP, "already_done": done}
+    if office and kind in DONE:
+        out |= {"done_title": DONE[kind]["record"], "done_groups": groups_of(kind, True, True)}
     return out | ({"office": spec["office"]} if office else {})

@@ -1,9 +1,11 @@
 import { Link } from 'react-router-dom'
 import { useSelector } from 'react-redux'
-import { Download, ExternalLink, FileText, FolderOpen, Link2, Printer } from 'lucide-react'
+import { Download, ExternalLink, FileText, FolderOpen, Link2, PenLine, Printer } from 'lucide-react'
 import { Button, Card, PageHeader } from '../components/ui'
 import { asset } from '../lib/utils'
 import { FORM_KINDS } from '../lib/ceremonies'
+
+const DONE_KINDS = ['dedication', 'baptism', 'marriage']
 
 const FORMS = [
   { slug: 'home-church-report', title: 'Home Church Report', desc: 'Thursday cell report — attendance, preaching, visitors and offering.', online: '/home-church', pages: 1 },
@@ -51,7 +53,7 @@ export default function Forms() {
                 >
                   <Printer className="h-3.5 w-3.5" /> Open & print
                 </a>
-                {FORM_KINDS[f.slug] && user.role === 'secretary' && (
+                {FORM_KINDS[f.slug] && user.role === 'secretary' && !DONE_KINDS.includes(FORM_KINDS[f.slug]) && (
                   <Link to={`/records?kind=${FORM_KINDS[f.slug]}&link=1`}>
                     <Button size="sm" variant="gold" icon={Link2}>
                       Send link
@@ -73,6 +75,33 @@ export default function Forms() {
                   </Link>
                 )}
               </div>
+              {DONE_KINDS.includes(FORM_KINDS[f.slug]) && user.role === 'secretary' && (
+                <div className="mt-4 space-y-2 border-t border-ink-100 pt-4">
+                  {[
+                    ['Request', 'For one that is coming up', `link=1`, null],
+                    ['Already done', 'Record one that has happened, for a certificate', `link=1&done=1`, 'add=done'],
+                  ].map(([title, hint, link, add]) => (
+                    <div key={title} className="rounded-xl bg-linen p-3">
+                      <div className="text-sm font-semibold text-ink-900">{title}</div>
+                      <div className="text-xs text-ink-500">{hint}</div>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        <Link to={`/records?kind=${FORM_KINDS[f.slug]}&${link}`}>
+                          <Button size="sm" variant="gold" icon={Link2}>
+                            Send link
+                          </Button>
+                        </Link>
+                        {add && (
+                          <Link to={`/records?kind=${FORM_KINDS[f.slug]}&${add}`}>
+                            <Button size="sm" variant="secondary" icon={PenLine}>
+                              Fill it now
+                            </Button>
+                          </Link>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </Card>
         ))}

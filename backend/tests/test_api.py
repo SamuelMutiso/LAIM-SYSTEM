@@ -769,3 +769,25 @@ def test_event_cash_and_pledges_can_be_corrected(client):
     assert client.delete(f"/api/pledges/{pl['id']}", headers=hq).status_code == 200
     g = client.get(f"/api/events/{ev['id']}/giving", headers=bishop).json
     assert (g["raised"], g["pledged"]) == (270020, 0)
+
+
+def test_already_done_records_from_link_and_paper(client):
+    hq, bishop = login(client, "sec@t"), login(client, "bishop@t")
+    specs = client.get("/api/forms/specs", headers=hq).json
+    assert specs["dedication"]["done_title"] == "Child dedication record" and "Dedication" not in [g["title"] for g in specs["dedication"]["done_groups"]]
+    assert "done_title" not in specs["visitor"]
+    link = client.post("/api/form-links", json={"kind": "baptism", "days": 3, "already_done": True}, headers=hq).json
+    assert client.get(f"/api/public/forms/{link['token']}").json["spec"]["title"] == "Water baptism record"
+    assert client.post(f"/api/public/forms/{link['token']}", json={"name": "Mary Atieno", "phone": "0712 000999", "done_date": "2015-08-09"}).status_code == 201
+    rec = client.get("/api/ceremonies?kind=baptism", headers=hq).json[0]
+    assert rec["already_done"] is True
+    ok = client.put(f"/api/ceremonies/{rec['id']}", json={**rec["answers"], "ceremony_date": ""}, headers=hq).json
+    assert ok["field"] == "ceremony_date"
+    child = {"kind": "dedication", "already_done": True, "name": "Joy Wanjiru", "father_name": "James", "father_phone": "0712 345678", "place": "LAIM HQ", "minister": "Bishop"}
+    assert client.post("/api/ceremonies", json=child, headers=hq).json["field"] == "ceremony_date"
+    made = client.post("/api/ceremonies", json={**child, "ceremony_date": "2026-12-27"}, headers=hq).json
+    assert made["already_done"] is True and made["status"] == "waiting"
+    plain = client.post("/api/ceremonies", json={"kind": "dedication", "name": "Baby Two", "father_name": "Peter", "father_phone": "0712 345678"}, headers=hq).json
+    assert plain.get("already_done") is False, plain
+    v = client.post("/api/ceremonies", json={"kind": "visitor", "name": "Guest", "already_done": True}, headers=hq).json
+    assert v.get("already_done") is False, v

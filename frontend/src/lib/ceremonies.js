@@ -1,5 +1,7 @@
 import { fmtDate } from './utils'
 
+export const specFor = (spec, done) => (done && spec.done_groups ? { ...spec, title: spec.done_title, groups: spec.done_groups } : spec)
+
 export const allFields = (spec, office = false) => [...spec.groups.flatMap((g) => g.fields), ...(office ? spec.office || [] : [])]
 
 export function defaultsFor(spec, office = false, answers = {}) {

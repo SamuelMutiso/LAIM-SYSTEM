@@ -10,7 +10,7 @@ import { selectBranchParam } from '../app/store'
 import CeremonyFields from '../components/CeremonyFields'
 import SignatureModal from '../components/SignaturePad'
 import { Badge, BranchTag, Button, Card, Empty, ErrorNote, Field, Input, Loading, Modal, PageHeader, SearchBox, Select } from '../components/ui'
-import { allFields, defaultsFor, shown, summaryOf } from '../lib/ceremonies'
+import { allFields, defaultsFor, shown, specFor, summaryOf } from '../lib/ceremonies'
 import { asset, cx, fmtDate } from '../lib/utils'
 
 const KINDS = ['dedication', 'baptism', 'marriage', 'new_member', 'new_believer', 'transfer', 'visitor']
@@ -31,6 +31,12 @@ export default function Ceremonies() {
   const closeLinks = () => {
     setLinks(false)
     if (wantsLink) setParams({ kind }, { replace: true })
+  }
+  const wantsAdd = ['done', 'request'].includes(params.get('add')) && user.role === 'secretary'
+  const adding = editing || (wantsAdd ? { kind, answers: {}, already_done: params.get('add') === 'done' } : null)
+  const closeForm = () => {
+    setEditing(null)
+    if (wantsAdd) setParams({ kind }, { replace: true })
   }
   const { data: specs } = useApi(() => Api.specs(), [])
   const { data: counts } = useApi(() => Api.counts({ branch_id }), [branch_id])
@@ -157,8 +163,8 @@ export default function Ceremonies() {
         />
       )}
       {signing && <SignatureModal onClose={() => setSigning(false)} />}
-      {editing && specs && <RecordForm record={editing} spec={specs[editing.kind]} onClose={() => setEditing(null)} />}
-      {links && specs && <Links specs={specs} start={kind} onClose={closeLinks} />}
+      {adding && specs && <RecordForm key={adding.id || 'new'} record={adding} spec={specs[adding.kind]} onClose={closeForm} />}
+      {links && specs && <Links specs={specs} start={kind} startDone={params.get('done') === '1'} onClose={closeLinks} />}
     </div>
   )
 }
@@ -185,7 +191,8 @@ function StatusBadge({ record: r, spec }) {
   return <Badge tone="green">{r.answers.ceremony_date ? `${spec.done} ${fmtDate(r.answers.ceremony_date)}` : 'Official'}</Badge>
 }
 
-function Detail({ record: r, spec, canWrite, isBishop, onSignature, onClose, onEdit }) {
+function Detail({ record: r, spec: base, canWrite, isBishop, onSignature, onClose, onEdit }) {
+  const spec = specFor(base, r.already_done)
   const [asking, setAsking] = useState(false)
   const [problem, setProblem] = useState(null)
   const [remove, busy] = useMutation(() => Api.remove(r.id), { success: 'Record removed' })
@@ -207,7 +214,7 @@ function Detail({ record: r, spec, canWrite, isBishop, onSignature, onClose, onE
       open
       onClose={onClose}
       title={r.name}
-      subtitle={`${spec.short} · ${r.branch}${r.source === 'online' ? ' · filled online' : ''} · received ${fmtDate(r.created_at)}`}
+      subtitle={`${spec.title} · ${r.branch}${r.source === 'online' ? ' · filled online' : ''} · received ${fmtDate(r.created_at)}`}
       width="max-w-xl"
       footer={
         canWrite ? (
@@ -272,16 +279,18 @@ function Detail({ record: r, spec, canWrite, isBishop, onSignature, onClose, onE
   )
 }
 
-function RecordForm({ record, spec, onClose }) {
+function RecordForm({ record, spec: base, onClose }) {
   const editing = !!record.id
-  const { register, handleSubmit, setError, formState } = useForm({ defaultValues: defaultsFor(spec, true, record.answers) })
+  const [done, setDone] = useState(!!record.already_done)
+  const spec = specFor(base, done)
+  const { register, handleSubmit, setError, formState } = useForm({ defaultValues: defaultsFor(base, true, record.answers) })
   const [serverError, setServerError] = useState(null)
   const [save, busy] = useMutation((body) => (editing ? Api.update(record.id, body) : Api.create(body)), { success: editing ? 'Record saved' : `${spec.short} recorded` })
   const err = (k) => formState.errors[k]?.message
   const submit = handleSubmit(async (body) => {
     setServerError(null)
     const clean = Object.fromEntries(allFields(spec, true).map((f) => [f.key, body[f.key] === false && f.type === 'multi' ? [] : body[f.key]]))
-    const { error } = await save({ ...clean, kind: record.kind })
+    const { error } = await save({ ...clean, kind: record.kind, already_done: done })
     if (!error) return onClose()
     const f = errorField(error)
     if (f) setError(f, { message: errorMessage(error) }, { shouldFocus: true })
@@ -291,7 +300,7 @@ function RecordForm({ record, spec, onClose }) {
     <Modal
       open
       onClose={onClose}
-      title={editing ? (record.status === 'new' ? 'Check and approve' : 'Edit record') : `Add ${spec.short.toLowerCase()}`}
+      title={editing ? (record.status === 'new' ? 'Check and approve' : 'Edit record') : `Add ${spec.title.toLowerCase()}`}
       subtitle={
         record.status === 'new'
           ? `Correct anything that is wrong, fill in the office part, then approve.${spec.needs_bishop ? ' It then goes to the Bishop to sign.' : ''}`
@@ -312,6 +321,19 @@ function RecordForm({ record, spec, onClose }) {
       }
     >
       <form onSubmit={submit}>
+        {!editing && base.can_be_done && (
+          <div className="mb-5 grid grid-cols-2 gap-2 rounded-2xl bg-linen p-1">
+            {[
+              [false, 'Request (coming up)'],
+              [true, 'Already done'],
+            ].map(([v, label]) => (
+              <button key={label} type="button" onClick={() => setDone(v)} className={cx('rounded-xl px-3 py-2 text-sm font-semibold transition', done === v ? 'bg-white text-altar-800 shadow-sm' : 'text-ink-600')}>
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+        {done && <p className="mb-4 text-sm text-ink-600">Fill in the date it was done, the place and the minister in the church office part below.</p>}
         <CeremonyFields spec={spec} register={register} err={err} office />
         <ErrorNote>{serverError}</ErrorNote>
       </form>
@@ -321,13 +343,13 @@ function RecordForm({ record, spec, onClose }) {
 
 const STATE = { live: ['Working', 'green'], used: ['Sent', 'altar'], expired: ['Expired', 'ink'], stopped: ['Stopped', 'ink'] }
 
-function Links({ specs, start, onClose }) {
+function Links({ specs, start, startDone, onClose }) {
   const { data } = useApi(() => Api.links(), [])
   const [kind, setKind] = useState(start)
   const [label, setLabel] = useState('')
   const [single, setSingle] = useState('1')
   const [days, setDays] = useState('7')
-  const [done, setDone] = useState('0')
+  const [done, setDone] = useState(startDone ? '1' : '0')
   const canBeDone = specs[kind].can_be_done
   const [copied, setCopied] = useState(null)
   const [make, busy] = useMutation(() => Api.makeLink({ kind, days: Number(days), single_use: single === '1', label, already_done: canBeDone && done === '1' }), { success: 'Link ready. Send it now.' })

@@ -418,6 +418,7 @@ class Ceremony(TimestampMixin, db.Model):
     certificate_no = db.Column(db.String(40), nullable=False, default="")
     notes = db.Column(db.Text, nullable=False, default="")
     created_by_name = db.Column(db.String(160), nullable=False, default="")
+    already_done = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
     signed_by_id = db.Column(db.Integer, db.ForeignKey("users.id"))
     signed_by_name = db.Column(db.String(160), nullable=False, default="", server_default="")
     signed_at = db.Column(db.DateTime(timezone=True))

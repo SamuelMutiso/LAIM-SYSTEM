@@ -5,7 +5,7 @@ import { useApi } from '../app/hooks'
 import { LogoMark } from '../components/Brand'
 import Stamp from '../components/Stamp'
 import { Button, Loading } from '../components/ui'
-import { shown } from '../lib/ceremonies'
+import { shown, specFor } from '../lib/ceremonies'
 import { cx, fmtDate } from '../lib/utils'
 
 const CERT = {
@@ -230,7 +230,7 @@ export default function RecordPrint() {
   const { data: r } = useApi(() => Api.one(id), [id])
   const { data: specs } = useApi(() => Api.specs(), [])
   if (!r || !specs) return <Loading rows={6} />
-  const spec = specs[r.kind]
+  const spec = specFor(specs[r.kind], r.already_done)
   const cert = CERT[r.kind]
   const asCert = !!cert && params.get('as') === 'certificate'
   return (

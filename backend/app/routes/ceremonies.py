@@ -90,6 +90,7 @@ def _out(c, names):
         "kind": c.kind,
         "source": c.source,
         "status": _status(c),
+        "already_done": bool(c.already_done),
         "name": c.name,
         "phone": c.phone,
         "answers": {**_answers(c), **office},
@@ -262,8 +263,11 @@ def create_ceremony(user):
     require_write(user)
     body = request.get_json(silent=True) or {}
     kind = _kind(body.get("kind"))
-    data = _clean(kind, body, True)
-    c = Ceremony(branch_id=user.branch_id, kind=kind, source="office", reviewed=True, created_by_name=user.name)
+    done = bool(body.get("already_done")) and kind in DONE
+    data = _clean(kind, body, True, done)
+    if done and not data.get("ceremony_date"):
+        raise ApiError(422, "Enter the date it was done.", "ceremony_date")
+    c = Ceremony(branch_id=user.branch_id, kind=kind, source="office", reviewed=True, already_done=done, created_by_name=user.name)
     _store(c, data, True)
     db.session.add(c)
     audit(user, f"Recorded {FORMS[kind]['short'].lower()}", c.name)
@@ -277,7 +281,9 @@ def update_ceremony(user, cid):
     c = db.get_or_404(Ceremony, cid)
     require_write(user, c.branch_id)
     body = request.get_json(silent=True) or {}
-    data = _clean(c.kind, body, True)
+    data = _clean(c.kind, body, True, c.already_done)
+    if c.already_done and not data.get("ceremony_date"):
+        raise ApiError(422, "Enter the date it was done.", "ceremony_date")
     _store(c, data, True)
     was_signed = bool(c.signed_at)
     c.reviewed = True
@@ -361,7 +367,7 @@ def public_submit(token):
     if body.get("website"):
         return jsonify(ok=True), 201
     data = _clean(link.kind, body, False, link.already_done)
-    c = Ceremony(branch_id=link.branch_id, kind=link.kind, source="online", reviewed=False, link_id=link.id, created_by_name="Filled online")
+    c = Ceremony(branch_id=link.branch_id, kind=link.kind, source="online", reviewed=False, already_done=link.already_done, link_id=link.id, created_by_name="Filled online")
     _store(c, {k: v for k, v in data.items() if k not in DONE_TO_OFFICE}, False)
     if link.already_done:
         c.ceremony_date = date.fromisoformat(data["done_date"])
